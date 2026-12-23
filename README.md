@@ -5,8 +5,8 @@ discovery. It runs as a small container next to an RS485-to-Ethernet gateway and
 but the gateway's address, the meters' Modbus addresses and a broker.
 
 > **Status: under construction.** The project is being built in the steps described in
-> [`docs/epics/`](docs/epics/README.md). This version reads the configured meters and connects
-> to an MQTT broker, but does not publish the values yet: that and the dashboard follow. Until
+> [`docs/epics/`](docs/epics/README.md). This version reads the configured meters and publishes
+> their values on MQTT; Home Assistant discovery and the dashboard follow. Until
 > the first release there is no `latest` image; `unstable` is built from `main`.
 
 ## Supported meters
@@ -179,6 +179,14 @@ Section `MqttOptions`. MQTT is on by default and does nothing until it has a bro
 - **`<TopicPrefix>/status`** is `online` while the hub is connected and `offline` otherwise,
   retained. `offline` is also the hub's last will: the broker publishes it when the hub
   disappears without saying goodbye.
+- **`<TopicPrefix>/<key>/availability`** is `online` while that meter delivers values and
+  `offline` otherwise, retained: from the start until its first answer, and again when nothing
+  came from it for 10 seconds (or three poll intervals, if that is longer).
+- **`<TopicPrefix>/<key>/state`** holds the meter's values as one JSON object, retained. It is
+  published when a value changed, at most once per `MinPublishInterval` and at least once per
+  `HeartbeatInterval`, and not at all while the meter is offline: the last values stay on the
+  broker, and the availability topic says that they are old. A value the hub does not have is
+  `null`, never `0`.
 - **A password without TLS** is sent readable to the broker. The hub warns once when that broker
   is another machine than its own (`localhost`, a loopback address, `host.docker.internal`).
 

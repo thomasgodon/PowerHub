@@ -69,6 +69,48 @@ public class MqttPublisherServiceTests
         Assert.Equal(0, mqtt.Connection.Disconnects);
     }
 
+    [Fact]
+    public async Task A_reading_is_published_as_soon_as_it_is_there_not_at_the_next_tick()
+    {
+        var mqtt = await Started();
+        await mqtt.RunUntilAsync(() => mqtt.Connection.PublishedTo("powerhub/meter1/availability").Length == 1, "the devices are reported");
+
+        // The clock stands still from here on: only the wake-up can make the service publish.
+        mqtt.Answer(1, (PowerHub.Domain.MeterQuantity.Voltage, 230.2));
+        await Eventually.Holds(() => mqtt.Connection.PublishedTo("powerhub/meter1/state").Length == 1);
+
+        Assert.Equal(["offline", "online"], mqtt.Connection.Payloads("powerhub/meter1/availability"));
+        Assert.StartsWith("""{"voltage":230.2,""", mqtt.Connection.Payloads("powerhub/meter1/state")[0]);
+
+        await mqtt.Service.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task After_a_reconnect_the_devices_are_reported_again()
+    {
+        var mqtt = await Started();
+        mqtt.Answer(1, (PowerHub.Domain.MeterQuantity.Voltage, 230.2));
+        await mqtt.RunUntilAsync(() => mqtt.Connection.PublishedTo("powerhub/meter1/state").Length == 1, "the state is published");
+
+        mqtt.Connection.SimulateConnectionLoss();
+        mqtt.Connection.ClearPublished();
+
+        // The meter keeps answering while the broker is away.
+        await mqtt.RunUntilAsync(
+            () =>
+            {
+                mqtt.Answer(1, (PowerHub.Domain.MeterQuantity.Voltage, 230.2));
+                return mqtt.Connection.PublishedTo("powerhub/meter1/state").Length == 1;
+            },
+            "the state is published on the new connection");
+
+        Assert.Equal(
+            ["powerhub/status", "powerhub/meter1/availability", "powerhub/meter1/state", "powerhub/meter2/availability"],
+            mqtt.Connection.PublishedTopics.Take(4));
+
+        await mqtt.Service.StopAsync(CancellationToken.None);
+    }
+
     // --- a broker that is not there ---
 
     [Fact]

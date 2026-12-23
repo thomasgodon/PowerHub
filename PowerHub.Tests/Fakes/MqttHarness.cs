@@ -77,7 +77,7 @@ internal sealed class MqttHarness
     public static MeterKey Key(int number) => MeterKey.Parse($"meter{number}");
 
     /// <summary>A session as the service creates one after every connect.</summary>
-    public MqttSession CreateSession() => new(Connection, OptionsWrapper, new SharedLogger<MqttSession>(Log));
+    public MqttSession CreateSession() => new(Connection, Output, OptionsWrapper, Time, new SharedLogger<MqttSession>(Log));
 
     /// <summary>
     /// A session on an established connection, driven by the test itself (no background
