@@ -34,6 +34,12 @@ public sealed class LineOptions
     /// <summary>Time from the start of one round over the line's devices to the start of the next.</summary>
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// How often a meter's slowly changing values (energy counters, demand values) are read.
+    /// A value shorter than <see cref="PollInterval"/> means every round.
+    /// </summary>
+    public TimeSpan SlowPollInterval { get; init; } = TimeSpan.FromSeconds(10);
+
     /// <summary>How long to wait for the answer to one request.</summary>
     public TimeSpan ResponseTimeout { get; init; } = TimeSpan.FromSeconds(1);
 

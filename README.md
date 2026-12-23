@@ -37,6 +37,10 @@ Every measurement the meter's Modbus protocol document lists:
 
 Plus the meter's serial number, model code and software version.
 
+- **Fast and slow.** Voltage, current, active, apparent and reactive power and the power factor
+  are read every `PollInterval`. Frequency, the energy counters and the demand values are read
+  every `SlowPollInterval` (see "How the hub reads").
+
 - **Import, export and total energy.** Import and export are what they say. What the meter's
   *total* means depends on a setting of the meter (its measurement mode): import only, import
   plus export (the factory setting), or import minus export. For anything you want to add up,
@@ -113,6 +117,7 @@ Line:
 | `Host` | required when enabled | the gateway's host name or address |
 | `Port` | `502` | |
 | `PollInterval` | `00:00:01` | how often the line's meters are read; at least `00:00:00.1` |
+| `SlowPollInterval` | `00:00:10` | how often a meter's slowly changing values (energy counters, demand values) are read; the same as `PollInterval`, or shorter, reads everything every time |
 | `ResponseTimeout` | `00:00:01` | how long to wait for one answer; at least `00:00:00.1` |
 | `OfflineRetryInterval` | `00:00:30` | how often a meter that has stopped answering is tried again |
 | `Devices` | none | |
@@ -159,6 +164,12 @@ serial settings.
   meters is a *round*; rounds start one `PollInterval` apart.
 - **Lines are independent.** Each line has its own connection and its own rounds. A gateway that
   is switched off does not slow down another line.
+- **Fast and slow values.** What changes from second to second (voltage, current, power) is read
+  every round. What changes slowly (energy counters, demand values) is read once per
+  `SlowPollInterval`, for one meter per round, and keeps its last value in between. "Supported
+  meters" says which values of a type are which. That split is what makes a one-second round
+  possible on a serial line. A meter that is reached for the first time, or again after being
+  unavailable, is read completely at once.
 - **A meter that does not answer costs one `ResponseTimeout`** in that round and no more; the
   other meters are read as usual.
 - **After three rounds without an answer a meter is unavailable.** From then on it is asked once
@@ -177,8 +188,18 @@ serial settings.
 A serial line is slow, and a round takes the same time whatever interval you configure: the
 number of meters on the line times the time one meter needs. At a low baud rate that is more than
 you might expect; many meters ship at 2400 baud, where a full read of one meter takes most of a
-second. When rounds keep taking longer than `PollInterval`, the values simply update slower than
-configured, and the hub says so in its log, once:
+second and its fast values alone a third of one. How many meters fit on one line with the default
+interval of one second, for the SDM120M:
+
+| Baud rate of the line | Meters per one-second round, roughly |
+|---|---|
+| 2400 (the meter's factory setting) | 2 |
+| 4800 | 4 |
+| 9600 | 8 |
+
+"Roughly" because this counts the time on the wire only; the meter's and the gateway's own delays
+come on top. When rounds keep taking longer than `PollInterval`, the values simply update slower
+than configured, and the hub says so in its log, once:
 
 ```text
 Line line1: a round over its 4 device(s) takes about 3.4 s, longer than the poll interval of 1 s.

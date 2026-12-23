@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-23 |
-| Status | stories 1 to 6 built; story 7 proposed |
+| Status | built |
 | Needs | epic 1 |
 
 Register facts in this document come from `.claude/skills/power-meter-modbus/` (the meter:
@@ -100,7 +100,7 @@ Line:
 | `Host` | required when enabled | the gateway's host name or address |
 | `Port` | `502` | |
 | `PollInterval` | `00:00:01` | time from the start of one round over the line's devices to the start of the next |
-| `SlowPollInterval` | `00:00:10` | how often a device's slowly changing values (energy counters, demand values) are read; never shorter than `PollInterval` |
+| `SlowPollInterval` | `00:00:10` | how often a device's slowly changing values (energy counters, demand values) are read; the same as `PollInterval`, or shorter, means every round |
 | `ResponseTimeout` | `00:00:01` | how long to wait for the answer to one request |
 | `OfflineRetryInterval` | `00:00:30` | how often a device that has stopped answering is tried again |
 | `Devices` | empty | |
@@ -126,8 +126,9 @@ Rules:
 - Disabled lines and devices are validated like enabled ones, except that a disabled line may
   have no host. A typo should surface when it is made, not when the entry is switched on.
 - An unknown `Type` is an error that lists the supported types.
-- `PollInterval` and `ResponseTimeout` are at least 100 milliseconds; `OfflineRetryInterval` is
-  longer than zero; `Port` is 1 to 65535; `Protocol` is a supported one.
+- `PollInterval` and `ResponseTimeout` are at least 100 milliseconds; `SlowPollInterval` and
+  `OfflineRetryInterval` are longer than zero. A `SlowPollInterval` shorter than `PollInterval`
+  is not an error: someone who only raises `PollInterval` must not be stopped by a default; `Port` is 1 to 65535; `Protocol` is a supported one.
 - The failures are printed one per line, without a stack trace, and the exit code is 1.
 - "No lines: one warning" is logged by the polling service (story 5).
 - From the environment a list element is addressed by its index:
@@ -284,9 +285,17 @@ Fast and slow blocks:
   `SlowPollInterval`, and always in the device's first round and in the round it comes back
   after being unavailable.
 - **At most one device per round reads its slow blocks**, so that the extra requests are spread
-  over the rounds instead of landing in one.
+  over the rounds instead of landing in one: the device that has waited longest among those whose
+  interval has passed. A device that reads everything (first round, back from unavailable) is
+  that round's one. The exception is the hub's very first round, in which every device is new.
 - A slow value keeps its last read value in the readings in between. If a slow block fails, its
-  quantities become unknown until it is read again.
+  quantities become unknown until it is read again, which is at the next slow interval, not the
+  next round; the device's problem text names the block in every round until then.
+- A round a device misses now and then changes nothing: no reading is stored for it. A device
+  that became unavailable loses every value: what it reports after the gap is only what was read
+  after the gap.
+- With `SlowPollInterval` no longer than `PollInterval` there is no split: every block, every
+  round.
 
 The reason is time on the wire. The default interval is one second, and a serial line is slow:
 at a meter's factory setting of 2400 baud, block A alone takes about a third of a second and all
@@ -528,7 +537,7 @@ state changes; that the retry interval is respected; that warnings are logged on
 
 - The poller reads fast blocks every round and slow blocks per `SlowPollInterval`, staggered over
   the line's devices, as in 5.5. Readings carry the slow values forward.
-- `SlowPollInterval` in the options and the validator (not shorter than `PollInterval`).
+- `SlowPollInterval` in the options and the validator (longer than zero).
 - The SDM120M driver marks block A fast and blocks B, C and D slow (5.4).
 - `README.md`: which values update every second and which every ten, why, and the table of how
   many meters fit on a line at each baud rate. The skill's reference file: the same split.
@@ -544,7 +553,7 @@ state changes; that the retry interval is respected; that warnings are logged on
 - Between two slow reads every reading contains the slow quantities with their last values.
 - A slow block that fails makes its quantities unknown in the readings that follow, until it is
   read successfully.
-- With `SlowPollInterval` equal to `PollInterval` every block is read every round.
+- With `SlowPollInterval` equal to `PollInterval`, or shorter, every block is read every round.
 
 **Tests.** The sequence of requests over many rounds with the fake client and clock, for one,
 five and twenty devices. Carry-forward. Failure of a slow block. The first-round and

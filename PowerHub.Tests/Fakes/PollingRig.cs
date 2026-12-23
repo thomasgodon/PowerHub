@@ -45,8 +45,21 @@ internal sealed class PollingRig
 
     public RecordingObserver Observer { get; } = new();
 
-    /// <summary>A line named <c>line1</c> with meters <c>meter1</c>, <c>meter2</c> … on unit ids 1, 2 …</summary>
-    public static PollingRig WithMeters(int count, TimeSpan? pollInterval = null, TimeSpan? offlineRetryInterval = null)
+    /// <summary>
+    /// A line named <c>line1</c> with meters <c>meter1</c>, <c>meter2</c> … on unit ids 1, 2 …
+    /// </summary>
+    /// <param name="count">How many meters.</param>
+    /// <param name="pollInterval">Default: one second.</param>
+    /// <param name="offlineRetryInterval">Default: thirty seconds.</param>
+    /// <param name="slowPollInterval">
+    /// Default: the poll interval, so that <b>every block is read every round</b>. That is not
+    /// the hub's default; it keeps a test about something else free of the fast and slow rhythm.
+    /// </param>
+    public static PollingRig WithMeters(
+        int count,
+        TimeSpan? pollInterval = null,
+        TimeSpan? offlineRetryInterval = null,
+        TimeSpan? slowPollInterval = null)
     {
         var defaults = new LineOptions();
         var line = new LineOptions
@@ -54,6 +67,7 @@ internal sealed class PollingRig
             Name = "line1",
             Host = "gateway.example.lan",
             PollInterval = pollInterval ?? defaults.PollInterval,
+            SlowPollInterval = slowPollInterval ?? pollInterval ?? defaults.PollInterval,
             OfflineRetryInterval = offlineRetryInterval ?? defaults.OfflineRetryInterval,
             Devices =
             [

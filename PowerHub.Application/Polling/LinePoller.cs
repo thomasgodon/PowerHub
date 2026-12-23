@@ -20,6 +20,13 @@ namespace PowerHub.Application.Polling;
 /// a round that took longer is followed by the next one at once.
 /// </para>
 /// <para>
+/// A meter's <b>fast</b> blocks are read every round, its <b>slow</b> blocks once per
+/// <c>SlowPollInterval</c>, by at most one meter per round, and their values are carried in
+/// every reading in between. That is what lets a one-second round fit on a serial line: at a
+/// low baud rate a full read of one meter takes most of a second by itself. A meter that is
+/// reached for the first time, or again after being unavailable, reads everything.
+/// </para>
+/// <para>
 /// A meter that did not answer in <see cref="RoundsUntilUnavailable"/> rounds in a row is
 /// <b>unavailable</b>. From then on it is asked once per <c>OfflineRetryInterval</c> instead of
 /// every round, so that a meter that is switched off costs the line one timeout now and then
@@ -36,6 +43,11 @@ internal sealed class LinePoller
 
     private readonly LineInfo _line;
     private readonly TimeSpan _offlineRetryInterval;
+    private readonly TimeSpan _slowInterval;
+
+    /// <summary>The slow interval is no longer than the poll interval: there is no fast and slow.</summary>
+    private readonly bool _everyBlockEveryRound;
+
     private readonly ILineClient _client;
     private readonly MeterBoard _board;
     private readonly TimeProvider _time;
@@ -55,6 +67,8 @@ internal sealed class LinePoller
     {
         _line = line.Info;
         _offlineRetryInterval = line.Options.OfflineRetryInterval;
+        _slowInterval = line.Options.SlowPollInterval;
+        _everyBlockEveryRound = _slowInterval <= _line.PollInterval;
         _client = client;
         _board = board;
         _time = time;
@@ -148,6 +162,7 @@ internal sealed class LinePoller
         var started = _time.GetTimestamp();
         string? lineProblem = null;
         var reached = false;
+        var slowReader = ChooseSlowReader(started);
 
         foreach (var meter in _meters)
         {
@@ -165,10 +180,19 @@ internal sealed class LinePoller
                 continue;
             }
 
+            var readSlow = _everyBlockEveryRound || meter.ReadEverything || ReferenceEquals(meter, slowReader);
+            var blocks = meter.BlocksFor(readSlow);
+            if (blocks.Count == 0)
+            {
+                // A meter type without fast blocks, in a round that is not its slow one.
+                continue;
+            }
+
             var attemptStarted = _time.GetTimestamp();
             try
             {
-                var connectionProblem = await TakeTurnAsync(meter, attemptStarted, cancellationToken).ConfigureAwait(false);
+                var connectionProblem = await TakeTurnAsync(meter, blocks, readSlow ? started : null, attemptStarted, cancellationToken)
+                    .ConfigureAwait(false);
                 if (connectionProblem is null)
                 {
                     reached = true;
@@ -211,15 +235,66 @@ internal sealed class LinePoller
            || _time.GetElapsedTime(last) >= _offlineRetryInterval;
 
     /// <summary>
-    /// Reads one meter's blocks and stores the result.
+    /// The one meter whose slow blocks are read this round, if any: the one that has waited
+    /// longest among those whose slow interval has passed. One per round, so that the extra
+    /// requests are spread over the rounds instead of landing in one; the longest wait first, so
+    /// that on a line with more meters than rounds in a slow interval every meter gets its turn.
     /// </summary>
+    private PolledMeter? ChooseSlowReader(long roundStarted)
+    {
+        if (_everyBlockEveryRound)
+        {
+            return null;
+        }
+
+        // Rounds start an interval apart, give or take the scheduling of a timer. Half a round
+        // of tolerance keeps "every ten rounds" from becoming "every eleven" over a millisecond.
+        var due = _slowInterval - TimeSpan.FromTicks(_line.PollInterval.Ticks / 2);
+
+        PolledMeter? chosen = null;
+        foreach (var meter in _meters)
+        {
+            if (!IsDue(meter))
+            {
+                continue;
+            }
+
+            if (meter.ReadEverything || meter.LastSlowRound is not { } last)
+            {
+                // A meter that reads everything this round is this round's extra work.
+                return null;
+            }
+
+            if (_time.GetElapsedTime(last, roundStarted) >= due
+                && (chosen is null || last < chosen.LastSlowRound))
+            {
+                chosen = meter;
+            }
+        }
+
+        return chosen;
+    }
+
+    /// <summary>
+    /// Reads the blocks of one meter that are due and stores the result.
+    /// </summary>
+    /// <param name="meter">The meter.</param>
+    /// <param name="blocks">The blocks to read this round.</param>
+    /// <param name="slowRound">When the slow blocks are among them: the start of this round.</param>
+    /// <param name="attemptStarted">When this turn started.</param>
+    /// <param name="cancellationToken">Stops the hub.</param>
     /// <returns><c>null</c>, or the problem when the connection to the line failed.</returns>
-    private async Task<string?> TakeTurnAsync(PolledMeter meter, long attemptStarted, CancellationToken cancellationToken)
+    private async Task<string?> TakeTurnAsync(
+        PolledMeter meter,
+        IReadOnlyList<RegisterBlock> blocks,
+        long? slowRound,
+        long attemptStarted,
+        CancellationToken cancellationToken)
     {
         var turn = new Turn();
         MeterIdentity? identity = null;
 
-        foreach (var block in meter.Driver.Blocks)
+        foreach (var block in blocks)
         {
             if (turn.Ended)
             {
@@ -242,7 +317,17 @@ internal sealed class LinePoller
 
         if (turn.Answered)
         {
-            RecordAnswer(meter, identity, turn.Problem);
+            if (slowRound is { } round)
+            {
+                // Also when a slow block failed: it is tried again at the slow interval, not
+                // every round, so that a block a meter keeps refusing costs no more than that.
+                meter.LastSlowRound = round;
+                meter.ReadEverything = false;
+            }
+
+            // What is wrong with the meter is what is wrong with any of its blocks, also one
+            // that was not read this round: its values are still unknown in this reading.
+            RecordAnswer(meter, identity, meter.FirstBlockProblem());
         }
         else
         {
@@ -268,6 +353,7 @@ internal sealed class LinePoller
                 }
 
                 turn.Answered = true;
+                meter.BlockProblems.Remove(block.Name);
                 BlockIsReadAgain(meter, block);
                 break;
 
@@ -275,7 +361,7 @@ internal sealed class LinePoller
                 // An answer: the meter is there and refuses this block. The others are still read.
                 meter.SetUnknown(block);
                 turn.Answered = true;
-                turn.Problem ??= $"{result.Problem} on block {block.Name}";
+                meter.BlockProblems[block.Name] = $"{result.Problem} on block {block.Name}";
                 BlockIsRefused(meter, block, result);
                 break;
 
@@ -283,12 +369,18 @@ internal sealed class LinePoller
                 // The first block without an answer ends the turn: a meter that is silent must
                 // cost one timeout, not one per block.
                 meter.SetUnknown(block);
-                turn.Problem ??= turn.Answered ? $"{result.Problem} on block {block.Name}" : result.Problem;
+                turn.Problem ??= result.Problem;
+                if (turn.Answered)
+                {
+                    meter.BlockProblems[block.Name] = $"{result.Problem} on block {block.Name}";
+                }
+
                 turn.Ended = true;
                 break;
 
             case BlockReadStatus.ConnectionFailed:
                 meter.SetUnknown(block);
+                meter.BlockProblems[block.Name] = result.Problem ?? "connection failed";
                 turn.Problem ??= result.Problem;
                 turn.ConnectionProblem = result.Problem ?? "connection failed";
                 turn.Ended = true;
@@ -414,18 +506,22 @@ internal sealed class LinePoller
     /// </param>
     private void RecordNoAnswer(PolledMeter meter, string problem, long? attemptStarted)
     {
-        foreach (var block in meter.Driver.Blocks)
-        {
-            meter.SetUnknown(block);
-        }
-
+        // A round that is missed now and then changes nothing: no reading is stored for it, and
+        // the slow values are still good for the next one.
         meter.SilentRounds++;
         if (meter.SilentRounds >= RoundsUntilUnavailable && !meter.Unavailable)
         {
             meter.Unavailable = true;
 
-            // The meter may be another one when it is back.
+            // When it is back it may be another meter, and nothing that was read before the
+            // gap is current: everything is unknown until it was read again, in one full turn.
             meter.NeedsIdentification = meter.Driver.IdentificationBlocks.Count > 0;
+            meter.ReadEverything = true;
+            meter.BlockProblems.Clear();
+            foreach (var block in meter.Driver.Blocks)
+            {
+                meter.SetUnknown(block);
+            }
         }
 
         // After a line failure the meter is asked as soon as the line is back, whatever its own
@@ -583,6 +679,42 @@ internal sealed class LinePoller
 
         /// <summary>The unexpected model code the user was told about.</summary>
         public string? WarnedModelCode { get; set; }
+
+        /// <summary>
+        /// The meter's next turn reads the slow blocks too: it was never read, or it was away.
+        /// </summary>
+        public bool ReadEverything { get; set; } = true;
+
+        /// <summary>The start of the round in which the slow blocks were last read.</summary>
+        public long? LastSlowRound { get; set; }
+
+        /// <summary>What is wrong with a block, by block name, until the block is read again.</summary>
+        public Dictionary<string, string> BlockProblems { get; } = [];
+
+        private readonly IReadOnlyList<RegisterBlock> _fastBlocks =
+            [.. layout.Driver.Blocks.Where(block => block.Cadence == BlockCadence.Fast)];
+
+        /// <summary>The blocks of a turn: all of them, or the fast ones only.</summary>
+        public IReadOnlyList<RegisterBlock> BlocksFor(bool readSlow) => readSlow ? Driver.Blocks : _fastBlocks;
+
+        /// <summary>The problem of the first block, in the driver's order, that has one.</summary>
+        public string? FirstBlockProblem()
+        {
+            if (BlockProblems.Count == 0)
+            {
+                return null;
+            }
+
+            foreach (var block in Driver.Blocks)
+            {
+                if (BlockProblems.TryGetValue(block.Name, out var problem))
+                {
+                    return problem;
+                }
+            }
+
+            return null;
+        }
 
         public void SetUnknown(RegisterBlock block)
         {

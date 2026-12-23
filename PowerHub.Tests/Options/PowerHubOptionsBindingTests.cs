@@ -32,6 +32,7 @@ public class PowerHubOptionsBindingTests
                 "Host": "gateway2.example.lan",
                 "Port": 1502,
                 "PollInterval": "00:00:05",
+                "SlowPollInterval": "00:01:00",
                 "ResponseTimeout": "00:00:02",
                 "OfflineRetryInterval": "00:01:00",
                 "Devices": []
@@ -73,6 +74,7 @@ public class PowerHubOptionsBindingTests
         Assert.Equal("gateway.example.lan", line.Host);
         Assert.Equal(502, line.Port);
         Assert.Equal(TimeSpan.FromSeconds(1), line.PollInterval);
+        Assert.Equal(TimeSpan.FromSeconds(10), line.SlowPollInterval);
         Assert.Equal(TimeSpan.FromSeconds(1), line.ResponseTimeout);
         Assert.Equal(TimeSpan.FromSeconds(30), line.OfflineRetryInterval);
     }
@@ -104,6 +106,7 @@ public class PowerHubOptionsBindingTests
         Assert.False(line.Enabled);
         Assert.Equal(1502, line.Port);
         Assert.Equal(TimeSpan.FromSeconds(5), line.PollInterval);
+        Assert.Equal(TimeSpan.FromMinutes(1), line.SlowPollInterval);
         Assert.Equal(TimeSpan.FromSeconds(2), line.ResponseTimeout);
         Assert.Equal(TimeSpan.FromMinutes(1), line.OfflineRetryInterval);
         Assert.Empty(line.Devices);
