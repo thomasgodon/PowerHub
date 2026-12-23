@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A .NET 10 service that reads **energy meters over Modbus TCP** (meters on an RS485 line behind an RS485-to-Ethernet gateway) and publishes their values on **MQTT with Home Assistant discovery**, with a **read-only web dashboard**. It runs as a long-lived container; the image is built for `linux/amd64` and `linux/arm64`.
 
-The project is built in the steps specified in `docs/epics/` (start with `docs/epics/README.md`: the four epics, their order and the rules for every story). **Built so far: epic 1** (the solution, the image, the workflow) **and epic 2, stories 1 to 4** (configuration of lines and devices with validation, the reading model, the driver abstraction and the SDM120M driver, the Modbus TCP line client). **Not built yet:** polling, availability (epic 2, stories 5 to 7), MQTT (epic 3), the dashboard (epic 4). When a story is built, update this file in the same change and describe what the code does.
+The project is built in the steps specified in `docs/epics/` (start with `docs/epics/README.md`: the four epics, their order and the rules for every story). **Built so far: epic 1** (the solution, the image, the workflow) **and epic 2, stories 1 to 5** (configuration of lines and devices with validation, the reading model, the driver abstraction and the SDM120M driver, the Modbus TCP line client, polling and the meter board). **Not built yet:** the availability rules, identification and fast/slow blocks (epic 2, stories 6 and 7), MQTT (epic 3), the dashboard (epic 4). When a story is built, update this file in the same change and describe what the code does.
 
 ## Rules that always apply
 
@@ -36,7 +36,7 @@ No linter is configured: `dotnet build` and `dotnet test` are the verification s
 Four projects and a test project. Dependency direction is **Domain ← Application ← Infrastructure ← Host**; `LayeringTests` fails, by name, on a reference against it and on an adapter library in an inner layer.
 
 - **`PowerHub.Domain`** — what a meter and a reading are: `MeterQuantity` (+ its `MeterUnit`), `MeterReading`, `MeterIdentity`, `MeterKey`. No package or project references.
-- **`PowerHub.Application`** — the options (`Options/`), the driver port and registry (`Meters/`), later polling and the state of every meter. References the domain only. Holds `HubVersion`.
+- **`PowerHub.Application`** — the options (`Options/`), the driver port and registry (`Meters/`), the line client port (`Lines/`), the meter board (`Board/`) and polling (`Polling/`). References the domain only. Holds `HubVersion`.
 - **`PowerHub.Infrastructure`** — the adapters: the meter drivers (`Meters/<vendor>/`), later Modbus and MQTT. The only project that references their libraries.
 - **`PowerHub`** — the host and composition root (`Microsoft.NET.Sdk.Web`): `Program.cs`, `PowerHubHost`, `appsettings.json`, later the dashboard's endpoints and page.
 - **`PowerHub.Tests`** — xUnit. Hand-written fakes; **no mocking library**.
@@ -78,6 +78,25 @@ Builds and starts the hub's real wiring from the committed `appsettings.json` (c
 - **Gateway exceptions 10 and 11 are `NoAnswer`**, not `DeviceException`: the gateway is saying that the meter stayed silent. An answer of the wrong length is `NoAnswer` as well.
 - The socket is opened by the hub (`TcpClient.ConnectAsync` with a host name, a 5 s limit and cancellation) and handed to the library with `Initialize`; the stream's read timeout is `ResponseTimeout`.
 - Tests: `ModbusTcpLineClientTests` runs the real library against **`FakeModbusServer`**, a Modbus TCP server on the loopback interface that a test scripts per request (registers, exception, silence, close) and can stop and start. It stands in for a gateway; it is not hardware.
+
+## Polling and the meter board
+
+Data flow: **options → `HubLayout` → one `LinePoller` per line → `MeterBoard` → observers (the outputs)**.
+
+- **`HubLayout`** (`Board/`) is the installation as the hub works with it: enabled lines, enabled meters, each meter's driver and its `MeterInfo`. Built once from the validated options. The board and the pollers both start from it. A disabled line or device does not exist beyond this point.
+- **`MeterBoard`** (`IMeterBoard` for readers) holds a `MeterState` per meter (info, identity, latest reading, available, last answered, problem) and a `LineState` per line (connected, last round duration, problem). It is filled from the layout at construction, so every configured meter is on it as "not yet reached" before the first round. States are immutable records; a change is a new record.
+- **The pollers are the only writers** (`MeterBoard.Update` / `UpdateLine`, internal). A change that changes nothing is not announced.
+- **Observers** (`IMeterBoardObserver`) are the outputs. Register one in DI as `IMeterBoardObserver`; `PollingService` subscribes them all in `StartAsync`, before the first round. They are called on a poll loop's thread, outside the board's lock, each in its own try/catch (a failing observer is logged once until it works again). **An observer must return quickly**: one that needs I/O takes a note and works on its own thread.
+- **`LinePoller`** (`Polling/`): `RunRoundAsync` gives every meter of the line a turn, in configuration order, one request at a time; `RunAsync` repeats rounds until cancelled and then disposes the line client. Rules, each pinned in `LinePollerTests`:
+  - the first block without an answer ends that meter's turn (one timeout, not one per block); blocks not read are unknown;
+  - an exception response is an answer: that block's quantities are unknown, the other blocks are read, logged once per meter and block until it goes away;
+  - a meter that did not answer at all keeps its last reading on the board and gets a `Problem`;
+  - `ConnectionFailed` ends the round for the line: the remaining meters fail without being asked;
+  - an unexpected exception in a meter's turn is recorded for that meter and logged once; it never ends the round, and nothing ends the loop;
+  - the next round starts one `PollInterval` after the start of this one, or at once when the round took longer; while the line is down, attempts are spaced by `BackOff` (1, 2, 4, 8, 16, 30 s) when that is longer;
+  - line down / back up is logged by transition; `OverrunMonitor` reports rounds that *keep* overrunning, once.
+- **`PollingService`** (a `BackgroundService`) creates the pollers and their line clients in `StartAsync` and runs each poller on its own task. A line without enabled devices gets no client. No line at all: one warning, and the hub keeps running.
+- **Testing polling.** `PollingRig` (tests, `Fakes/`) is one line with `FakeMeterDriver` meters, a `FakeLineClient`, a `FakeTimeProvider`, the real board and the real poller. The fake line advances the fake clock itself (an answer takes `AnswerTime`, silence takes `Timeout`), so `rig.Round()` runs synchronously and every moment is exact: assert on `rig.Client.Trace` (`"1:A"` = unit 1, block A) and on request times. Tests that need the running loop (`PollingServiceTests`) use real threads and `Eventually.Holds`, and assert what happens, not when. `HubEndToEndTests` runs the whole hub against `FakeModbusServer` on a real clock.
 
 ## Configuration
 

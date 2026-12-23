@@ -5,10 +5,9 @@ discovery. It runs as a small container next to an RS485-to-Ethernet gateway and
 but the gateway's address, the meters' Modbus addresses and a broker.
 
 > **Status: under construction.** The project is being built in the steps described in
-> [`docs/epics/`](docs/epics/README.md). This version starts, reports its version and checks its
-> configuration; it knows the first meter type but does not talk to a gateway yet. Polling, MQTT
-> and the dashboard follow. Until the first release there is no `latest` image; `unstable` is
-> built from `main`.
+> [`docs/epics/`](docs/epics/README.md). This version reads the configured meters and keeps their
+> values in memory, but does not publish them anywhere yet: MQTT and the dashboard follow. Until
+> the first release there is no `latest` image; `unstable` is built from `main`.
 
 ## Supported meters
 
@@ -152,6 +151,33 @@ passes serial bytes through unchanged, which is a different protocol. Set the ga
 "storage" of values if it offers that choice, and set its serial side to the baud rate, parity
 and stop bits of the meters. Every meter on a line needs its own Modbus address and the same
 serial settings.
+
+### How the hub reads
+
+- **One meter at a time per line.** An RS485 bus carries one request at a time, so the meters of
+  a line are read one after another, in the order of the configuration. One pass over a line's
+  meters is a *round*; rounds start one `PollInterval` apart.
+- **Lines are independent.** Each line has its own connection and its own rounds. A gateway that
+  is switched off does not slow down another line.
+- **A meter that does not answer costs one `ResponseTimeout`** in that round and no more; the
+  other meters are read as usual.
+- **A gateway that cannot be reached is retried for ever**, after 1, 2, 4, 8, 16 and then every
+  30 seconds. The log says once that the line is down and once that it is back.
+
+#### Choosing `PollInterval`
+
+A serial line is slow, and a round takes the same time whatever interval you configure: the
+number of meters on the line times the time one meter needs. At a low baud rate that is more than
+you might expect; many meters ship at 2400 baud, where a full read of one meter takes most of a
+second. When rounds keep taking longer than `PollInterval`, the values simply update slower than
+configured, and the hub says so in its log, once:
+
+```text
+Line line1: a round over its 4 device(s) takes about 3.4 s, longer than the poll interval of 1 s.
+```
+
+What helps, most effective first: raise the baud rate of the line (on every meter and on the
+gateway's serial side), spread the meters over two gateways, or accept a longer interval.
 
 ## Build from source
 

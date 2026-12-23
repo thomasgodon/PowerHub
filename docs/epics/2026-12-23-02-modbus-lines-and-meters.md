@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-23 |
-| Status | stories 1 to 4 built; stories 5 to 7 proposed |
+| Status | stories 1 to 5 built; stories 6 and 7 proposed |
 | Needs | epic 1 |
 
 Register facts in this document come from `.claude/skills/power-meter-modbus/` (the meter:
@@ -129,7 +129,7 @@ Rules:
 - `PollInterval` and `ResponseTimeout` are at least 100 milliseconds; `OfflineRetryInterval` is
   longer than zero; `Port` is 1 to 65535; `Protocol` is a supported one.
 - The failures are printed one per line, without a stack trace, and the exit code is 1.
-- "No lines: one warning" is logged by the poller and arrives with story 5.
+- "No lines: one warning" is logged by the polling service (story 5).
 - From the environment a list element is addressed by its index:
   `PowerHubOptions__Lines__0__Devices__1__UnitId=2`. Environment values are merged **by index**
   with those from a file, so an installation should configure its lines in one place. The README

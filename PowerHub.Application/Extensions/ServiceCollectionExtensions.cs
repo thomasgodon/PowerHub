@@ -1,7 +1,10 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using PowerHub.Application.Board;
 using PowerHub.Application.Meters;
 using PowerHub.Application.Options;
+using PowerHub.Application.Polling;
 
 namespace PowerHub.Application.Extensions;
 
@@ -12,11 +15,22 @@ public static class ServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        services.TryAddSingleton(TimeProvider.System);
+
         services.AddSingleton<IMeterDriverRegistry, MeterDriverRegistry>();
 
         // The installation is checked once, at start; a mistake stops the hub (see the validator).
         services.AddOptions<PowerHubOptions>().ValidateOnStart();
         services.AddSingleton<IValidateOptions<PowerHubOptions>, PowerHubOptionsValidator>();
+
+        // The installation as the hub works with it, the board that holds every meter's state,
+        // and the loops that fill it.
+        services.AddSingleton(provider => HubLayout.From(
+            provider.GetRequiredService<IOptions<PowerHubOptions>>().Value,
+            provider.GetRequiredService<IMeterDriverRegistry>()));
+        services.AddSingleton<MeterBoard>();
+        services.AddSingleton<IMeterBoard>(provider => provider.GetRequiredService<MeterBoard>());
+        services.AddHostedService<PollingService>();
 
         return services;
     }
