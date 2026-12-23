@@ -5,10 +5,10 @@ discovery. It runs as a small container next to an RS485-to-Ethernet gateway and
 but the gateway's address, the meters' Modbus addresses and a broker. A page of its own shows
 every meter live.
 
-> **Status: not released yet.** Everything specified in [`docs/epics/`](docs/epics/README.md) is
-> built: the hub reads the configured meters, publishes their values on MQTT with Home Assistant
-> discovery and shows them on its dashboard. Until the first release there is no `latest` image;
-> `unstable` is built from `main`.
+> **Status: released.** Version 1.0.0 is everything specified in
+> [`docs/epics/`](docs/epics/README.md): the hub reads the configured meters, publishes their
+> values on MQTT with Home Assistant discovery and shows them on its dashboard. `latest` is the
+> newest release; `unstable` is built from `main`.
 
 ## Supported meters
 
