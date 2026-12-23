@@ -20,11 +20,12 @@ namespace PowerHub.Application.Polling;
 /// a round that took longer is followed by the next one at once.
 /// </para>
 /// <para>
-/// A meter's <b>fast</b> blocks are read every round, its <b>slow</b> blocks once per
-/// <c>SlowPollInterval</c>, by at most one meter per round, and their values are carried in
-/// every reading in between. That is what lets a one-second round fit on a serial line: at a
-/// low baud rate a full read of one meter takes most of a second by itself. A meter that is
-/// reached for the first time, or again after being unavailable, reads everything.
+/// By default every block of a meter is read every round. With a <c>SlowPollInterval</c> longer
+/// than the poll interval, a meter's <b>fast</b> blocks are read every round and its <b>slow</b>
+/// blocks once per <c>SlowPollInterval</c>, by at most one meter per round, and their values are
+/// carried in every reading in between. That is for a slow serial line: at a low baud rate a
+/// full read of one meter takes most of a second by itself. A meter that is reached for the
+/// first time, or again after being unavailable, reads everything.
 /// </para>
 /// <para>
 /// A meter that did not answer in <see cref="RoundsUntilUnavailable"/> rounds in a row is
@@ -45,7 +46,7 @@ internal sealed class LinePoller
     private readonly TimeSpan _offlineRetryInterval;
     private readonly TimeSpan _slowInterval;
 
-    /// <summary>The slow interval is no longer than the poll interval: there is no fast and slow.</summary>
+    /// <summary>No slow interval, or one no longer than the poll interval: there is no fast and slow.</summary>
     private readonly bool _everyBlockEveryRound;
 
     private readonly ILineClient _client;
@@ -67,7 +68,7 @@ internal sealed class LinePoller
     {
         _line = line.Info;
         _offlineRetryInterval = line.Options.OfflineRetryInterval;
-        _slowInterval = line.Options.SlowPollInterval;
+        _slowInterval = line.Options.SlowPollInterval ?? _line.PollInterval;
         _everyBlockEveryRound = _slowInterval <= _line.PollInterval;
         _client = client;
         _board = board;

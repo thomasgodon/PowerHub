@@ -7,9 +7,10 @@ using static PowerHub.Tests.Fakes.FakeMeterDriver;
 namespace PowerHub.Tests.Polling;
 
 /// <summary>
-/// Fast blocks every round, slow blocks once per slow interval for one meter per round, slow
-/// values carried in every reading in between. The fake meter type has one fast block (A) and
-/// three slow ones (B, C, D).
+/// With a slow interval configured: fast blocks every round, slow blocks once per slow interval
+/// for one meter per round, slow values carried in every reading in between. Without one (the
+/// default): every block every round. The fake meter type has one fast block (A) and three slow
+/// ones (B, C, D).
 /// </summary>
 public class FastAndSlowBlockTests
 {
@@ -309,6 +310,18 @@ public class FastAndSlowBlockTests
         }
 
         Assert.Equal([0, 10, 20, 30], slowRounds);
+    }
+
+    [Fact]
+    public async Task Without_a_slow_interval_every_block_is_read_every_round()
+    {
+        // The hub's default: every value is as fresh as the poll interval.
+        var rig = PollingRig.WithMeters(2, pollInterval: Second);
+        await rig.RoundAndWait();
+
+        var rounds = await Run(rig, 5);
+
+        Assert.All(rounds, round => Assert.Equal(["1:A", "1:B", "1:C", "1:D", "2:A", "2:B", "2:C", "2:D"], round));
     }
 
     [Theory]

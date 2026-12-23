@@ -85,9 +85,9 @@ internal sealed class PowerHubOptionsValidator(IMeterDriverRegistry drivers) : I
             errors.Add($"{label}: PollInterval {line.PollInterval} is too short (at least {MinInterval}).");
         }
 
-        if (line.SlowPollInterval <= TimeSpan.Zero)
+        if (line.SlowPollInterval is { } slow && slow <= TimeSpan.Zero)
         {
-            errors.Add($"{label}: SlowPollInterval {line.SlowPollInterval} must be longer than zero.");
+            errors.Add($"{label}: SlowPollInterval {slow} must be longer than zero. Leave it out to read every value every round.");
         }
 
         if (line.ResponseTimeout < MinInterval)

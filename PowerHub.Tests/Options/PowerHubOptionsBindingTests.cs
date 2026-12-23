@@ -76,7 +76,7 @@ public class PowerHubOptionsBindingTests
         Assert.Equal("gateway.example.lan", line.Host);
         Assert.Equal(502, line.Port);
         Assert.Equal(TimeSpan.FromSeconds(1), line.PollInterval);
-        Assert.Equal(TimeSpan.FromSeconds(10), line.SlowPollInterval);
+        Assert.Null(line.SlowPollInterval); // every value every round
         Assert.Equal(TimeSpan.FromSeconds(1), line.ResponseTimeout);
         Assert.Equal(TimeSpan.FromSeconds(30), line.OfflineRetryInterval);
     }

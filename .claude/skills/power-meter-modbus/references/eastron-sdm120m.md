@@ -236,20 +236,22 @@ Add the meter's own response delay and the silent gaps between frames to each re
 factory baud rate reading everything takes one meter roughly a second, and meters on one line are
 read one after another.
 
-PowerHub polls once per second by default and therefore reads **block A every round** and blocks
-B, C and D only once per `SlowPollInterval` (10 seconds by default), for one meter per round.
-What fits on a line is then decided by block A:
+PowerHub polls once per second by default and reads **all four blocks every round**, so that
+every value is as fresh as the poll interval. With `SlowPollInterval` set on the line (opt-in, for
+a line that is too slow for its meters) it reads **block A every round** and blocks B, C and D
+only once per `SlowPollInterval`, for one meter per round. What fits on a line:
 
-| Baud rate | Block A on the wire | Meters per one-second round, roughly |
-|---|---|---|
-| 2400 | 0.32 s | 2 |
-| 4800 | 0.16 s | 4 |
-| 9600 | 0.08 s | 8 |
+| Baud rate | All four blocks | Meters per one-second round, roughly | Block A alone | The same with `SlowPollInterval` set |
+|---|---|---|---|---|
+| 2400 | 0.80 s | 1 | 0.32 s | 2 |
+| 4800 | 0.40 s | 2 | 0.16 s | 4 |
+| 9600 | 0.20 s | 4 | 0.08 s | 8 |
 
 "Roughly" because the meter's and the gateway's delays per request are not documented and come on
-top; measure the round duration (the dashboard shows it) rather than trusting the table. For more
+top (four requests per meter instead of one, so they weigh more when everything is read);
+measure the round duration (the dashboard shows it) rather than trusting the table. For more
 meters than fit, raise the baud rate (on every meter on the line and on the gateway's serial
-side), split the meters over two lines, or choose a longer poll interval.
+side), set `SlowPollInterval`, split the meters over two lines, or choose a longer poll interval.
 
 ### Sign of power
 
@@ -262,7 +264,8 @@ does not flip it.
 
 ## What PowerHub reads
 
-All 21 input registers: block A every round, blocks B, C and D at the slow interval. Plus the
+All 21 input registers, every round (with `SlowPollInterval` set on the line: block A every
+round, blocks B, C and D at the slow interval). Plus the
 three identification registers (serial number, meter code, software version) when a meter is
 first reached and when it comes back after being unavailable. It writes nothing.
 

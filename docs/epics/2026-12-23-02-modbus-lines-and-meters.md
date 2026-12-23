@@ -77,7 +77,6 @@ Section `PowerHubOptions`.
         "Host": "gateway.example.lan",
         "Port": 502,
         "PollInterval": "00:00:01",
-        "SlowPollInterval": "00:00:10",
         "ResponseTimeout": "00:00:01",
         "OfflineRetryInterval": "00:00:30",
         "Devices": [
@@ -100,7 +99,7 @@ Line:
 | `Host` | required when enabled | the gateway's host name or address |
 | `Port` | `502` | |
 | `PollInterval` | `00:00:01` | time from the start of one round over the line's devices to the start of the next |
-| `SlowPollInterval` | `00:00:10` | how often a device's slowly changing values (energy counters, demand values) are read; the same as `PollInterval`, or shorter, means every round |
+| `SlowPollInterval` | not set | not set: every value is read every round. Set to more than `PollInterval`: a device's slowly changing values (energy counters, demand values) are read only that often; the same as `PollInterval`, or shorter, is the same as not set |
 | `ResponseTimeout` | `00:00:01` | how long to wait for the answer to one request |
 | `OfflineRetryInterval` | `00:00:30` | how often a device that has stopped answering is tried again |
 | `Devices` | empty | |
@@ -126,9 +125,10 @@ Rules:
 - Disabled lines and devices are validated like enabled ones, except that a disabled line may
   have no host. A typo should surface when it is made, not when the entry is switched on.
 - An unknown `Type` is an error that lists the supported types.
-- `PollInterval` and `ResponseTimeout` are at least 100 milliseconds; `SlowPollInterval` and
-  `OfflineRetryInterval` are longer than zero. A `SlowPollInterval` shorter than `PollInterval`
-  is not an error: someone who only raises `PollInterval` must not be stopped by a default; `Port` is 1 to 65535; `Protocol` is a supported one.
+- `PollInterval` and `ResponseTimeout` are at least 100 milliseconds; `OfflineRetryInterval` and,
+  when it is set, `SlowPollInterval` are longer than zero. A `SlowPollInterval` shorter than
+  `PollInterval` is not an error: it means every round, like leaving it out. `Port` is 1 to
+  65535; `Protocol` is a supported one.
 - The failures are printed one per line, without a stack trace, and the exit code is 1.
 - "No lines: one warning" is logged by the polling service (story 5).
 - From the environment a list element is addressed by its index:
@@ -281,6 +281,8 @@ A device that keeps failing:
 
 Fast and slow blocks:
 
+- **By default there is no split: every block of every device, every round** (decision 7i). What
+  follows applies to a line whose `SlowPollInterval` is set to more than its `PollInterval`.
 - A device's **fast** blocks are read every round. Its **slow** blocks are read once per
   `SlowPollInterval`, and always in the device's first round and in the round it comes back
   after being unavailable.
@@ -294,8 +296,8 @@ Fast and slow blocks:
 - A round a device misses now and then changes nothing: no reading is stored for it. A device
   that became unavailable loses every value: what it reports after the gap is only what was read
   after the gap.
-- With `SlowPollInterval` no longer than `PollInterval` there is no split: every block, every
-  round.
+- With `SlowPollInterval` not set, or no longer than `PollInterval`, there is no split: every
+  block, every round.
 
 The reason is time on the wire. The default interval is one second, and a serial line is slow:
 at a meter's factory setting of 2400 baud, block A alone takes about a third of a second and all
@@ -533,6 +535,10 @@ state changes; that the retry interval is respected; that warnings are logged on
 
 **Goal.** A one-second interval that a serial line can keep.
 
+> **Changed after it was built** (decision 7i): the split is no longer the default. Without a
+> `SlowPollInterval` every block is read every round; the story's behaviour applies to a line
+> that sets one. The acceptance points below read "with `SlowPollInterval` set".
+
 **What changes.**
 
 - The poller reads fast blocks every round and slow blocks per `SlowPollInterval`, staggered over
@@ -594,13 +600,15 @@ and total as three plain values and documents the difference.
 takes about a third of a second on the wire, plus the meter's and the gateway's own delays. One
 second leaves room for a slow gateway and bounds what an absent meter costs to one round.
 
-**7i. One second by default, with fast and slow blocks.** Power is what people watch and what
-automations react to, and a second is the resolution they expect. Energy counters and demand
-averages do not change meaningfully within a second. Reading only the fast block every round is
-what makes a one-second interval reachable on a serial line at all (5.5); the alternative, a
-default of several seconds for every value, makes the hub slower for the values that matter in
-order to refresh the ones that do not. A user who wants everything at one rate sets
-`SlowPollInterval` to `PollInterval`.
+**7i. One second by default, for every value; fast and slow blocks on request.** Power is what
+people watch and what automations react to, and a second is the resolution they expect. The
+first version of this decision read only the fast block every round and the rest every ten
+seconds, because that is what makes a one-second round reachable on a slow serial line (5.5).
+It was reversed: a value that is ten seconds old on a page that updates every second looks
+broken, and a default should not make the hub's output depend on which block a value happens to
+be in. So every value is read every round, and the price is stated where a user chooses the
+interval: at 2400 baud one SDM120M fills a one-second round, at 9600 baud about four do. The
+split stays as an option (`SlowPollInterval`) for a line that cannot be made faster.
 
 ## 8. Risks
 
@@ -610,6 +618,6 @@ order to refresh the ones that do not. A user who wants everything at one rate s
 | A meter needs a pause between two requests | sporadic timeouts on the second block | not seen in the documents; if it shows up, a per-line request delay is a small, non-breaking option |
 | The gateway is in transparent mode | every request times out although the connection opens | the README's troubleshooting list and the skill's gateway reference name this first |
 | A gateway that caches values answers for a meter that is off | the meter looks available and its values freeze | documented in the README; the hub cannot detect it |
-| More devices on a line than the interval allows (at 2400 baud: more than two) | values update slower than configured | fast and slow blocks; the overrun warning of 5.5; the README's table of meters per line and the advice to raise the baud rate |
+| More devices on a line than the interval allows (at 2400 baud: more than one) | values update slower than configured | the overrun warning of 5.5 and the round duration on the dashboard; the README's table of meters per line and the advice to raise the baud rate; `SlowPollInterval` |
 | Two masters on one line | slower rounds, in transparent mode corrupted frames | documented; one hub per line |
 | The model code differs between hardware revisions of the same meter | a warning on a meter that works | it is only a warning, once; the text says the device is still read |

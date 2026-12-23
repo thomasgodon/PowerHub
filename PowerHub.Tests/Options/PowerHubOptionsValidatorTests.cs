@@ -134,19 +134,29 @@ public class PowerHubOptionsValidatorTests
         };
 
         AssertSingle(
-            $"Lines[0] (line1): SlowPollInterval {TimeSpan.FromSeconds(seconds)} must be longer than zero.",
+            $"Lines[0] (line1): SlowPollInterval {TimeSpan.FromSeconds(seconds)} must be longer than zero. Leave it out to read every value every round.",
             Validate(Hub(line)));
     }
 
     [Fact]
     public void A_slow_poll_interval_shorter_than_the_poll_interval_is_valid()
     {
-        // It means "every round"; a user who only raises PollInterval must not be stopped by a default.
+        // It means "every round", like leaving it out.
         var line = new LineOptions
         {
             Name = "line1", Host = "gateway.example.lan", PollInterval = TimeSpan.FromMinutes(1),
+            SlowPollInterval = TimeSpan.FromSeconds(10),
         };
 
+        Assert.Empty(Validate(Hub(line)));
+    }
+
+    [Fact]
+    public void Without_a_slow_poll_interval_a_line_is_valid_and_reads_everything_every_round()
+    {
+        var line = new LineOptions { Name = "line1", Host = "gateway.example.lan" };
+
+        Assert.Null(line.SlowPollInterval);
         Assert.Empty(Validate(Hub(line)));
     }
 

@@ -52,8 +52,8 @@ internal sealed class PollingRig
     /// <param name="pollInterval">Default: one second.</param>
     /// <param name="offlineRetryInterval">Default: thirty seconds.</param>
     /// <param name="slowPollInterval">
-    /// Default: the poll interval, so that <b>every block is read every round</b>. That is not
-    /// the hub's default; it keeps a test about something else free of the fast and slow rhythm.
+    /// Default: not set, as in the hub, so that <b>every block is read every round</b>. Pass
+    /// one to test the fast and slow rhythm.
     /// </param>
     public static PollingRig WithMeters(
         int count,
@@ -67,7 +67,7 @@ internal sealed class PollingRig
             Name = "line1",
             Host = "gateway.example.lan",
             PollInterval = pollInterval ?? defaults.PollInterval,
-            SlowPollInterval = slowPollInterval ?? pollInterval ?? defaults.PollInterval,
+            SlowPollInterval = slowPollInterval,
             OfflineRetryInterval = offlineRetryInterval ?? defaults.OfflineRetryInterval,
             Devices =
             [

@@ -35,10 +35,12 @@ public sealed class LineOptions
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
-    /// How often a meter's slowly changing values (energy counters, demand values) are read.
-    /// A value shorter than <see cref="PollInterval"/> means every round.
+    /// Not set (the default): every value of a meter is read every round. Set to something
+    /// longer than <see cref="PollInterval"/>: a meter's slowly changing values (energy
+    /// counters, demand values) are read only that often, which makes a round shorter on a slow
+    /// line. A value no longer than <see cref="PollInterval"/> is the same as not set.
     /// </summary>
-    public TimeSpan SlowPollInterval { get; init; } = TimeSpan.FromSeconds(10);
+    public TimeSpan? SlowPollInterval { get; init; }
 
     /// <summary>How long to wait for the answer to one request.</summary>
     public TimeSpan ResponseTimeout { get; init; } = TimeSpan.FromSeconds(1);
