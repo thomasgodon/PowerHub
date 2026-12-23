@@ -77,7 +77,23 @@ internal sealed class MqttHarness
     public static MeterKey Key(int number) => MeterKey.Parse($"meter{number}");
 
     /// <summary>A session as the service creates one after every connect.</summary>
-    public MqttSession CreateSession() => new(Connection, Output, OptionsWrapper, Time, new SharedLogger<MqttSession>(Log));
+    public MqttSession CreateSession() => new(Connection, Output, OptionsWrapper, Time, Hub, new SharedLogger<MqttSession>(Log))
+    {
+        // No randomness in tests.
+        BirthDelay = () => BirthDelays.Count > 0 ? BirthDelays.Dequeue() : BirthDelay,
+    };
+
+    public HubInfo Hub { get; } = new("PowerHub", "1.2.3", HubInfo.ProjectUrl);
+
+    /// <summary>How long a device waits after Home Assistant's birth message before it is announced again.</summary>
+    public TimeSpan BirthDelay { get; set; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>When filled: the delays of the next devices, in configuration order, instead of <see cref="BirthDelay"/>.</summary>
+    public Queue<TimeSpan> BirthDelays { get; } = new();
+
+    /// <summary>A message from the broker, handled by the session as the service does it.</summary>
+    public static Task DeliverAsync(MqttSession session, string topic, string payload)
+        => session.HandleMessageAsync(new MqttInboundMessage(topic, payload), CancellationToken.None);
 
     /// <summary>
     /// A session on an established connection, driven by the test itself (no background

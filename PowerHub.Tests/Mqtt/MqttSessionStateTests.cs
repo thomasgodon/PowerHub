@@ -17,6 +17,19 @@ public class MqttSessionStateTests
 
     private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// Without Home Assistant discovery, so that these tests see availability and state alone.
+    /// What discovery adds to them is in <see cref="MqttSessionDiscoveryTests"/>.
+    /// </summary>
+    private static MqttHarness Mqtt(Action<MqttOptions>? configure = null, TimeSpan? pollInterval = null)
+        => new(
+            options =>
+            {
+                options.DiscoveryEnabled = false;
+                configure?.Invoke(options);
+            },
+            pollInterval: pollInterval);
+
     private static Task Tick(MqttSession session) => session.TickAsync(CancellationToken.None);
 
     /// <summary>A second passes, the meter answers with this voltage, the session is woken.</summary>
@@ -32,7 +45,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task Every_device_is_offline_from_the_start()
     {
-        var mqtt = new MqttHarness();
+        var mqtt = Mqtt();
         var session = await mqtt.StartSessionAsync();
 
         await Tick(session);
@@ -49,7 +62,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task A_device_is_online_with_its_first_reading_and_its_state_follows()
     {
-        var mqtt = new MqttHarness();
+        var mqtt = Mqtt();
         var session = await mqtt.StartSessionAsync();
         await Tick(session);
         mqtt.Connection.ClearPublished();
@@ -70,7 +83,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task What_did_not_change_is_not_said_again_at_every_tick()
     {
-        var mqtt = new MqttHarness();
+        var mqtt = Mqtt();
         var session = await mqtt.StartSessionAsync();
         mqtt.Answer(1, (MeterQuantity.Voltage, 230));
         await Tick(session);
@@ -88,7 +101,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task A_device_is_offline_once_ten_seconds_have_passed_without_a_reading()
     {
-        var mqtt = new MqttHarness();
+        var mqtt = Mqtt();
         var session = await mqtt.StartSessionAsync();
         mqtt.Answer(1, (MeterQuantity.Voltage, 230));
         await Tick(session);
@@ -109,7 +122,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task On_a_slowly_polled_line_a_device_has_three_poll_intervals()
     {
-        var mqtt = new MqttHarness(pollInterval: TimeSpan.FromSeconds(30));
+        var mqtt = Mqtt(pollInterval: TimeSpan.FromSeconds(30));
         var session = await mqtt.StartSessionAsync();
         mqtt.Answer(1, (MeterQuantity.Voltage, 230));
         await Tick(session);
@@ -127,7 +140,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task A_change_on_the_board_that_is_not_a_reading_does_not_keep_a_device_online()
     {
-        var mqtt = new MqttHarness();
+        var mqtt = Mqtt();
         var session = await mqtt.StartSessionAsync();
         mqtt.Answer(1, (MeterQuantity.Voltage, 230));
         await Tick(session);
@@ -149,7 +162,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task A_device_that_delivers_again_is_online_again()
     {
-        var mqtt = new MqttHarness();
+        var mqtt = Mqtt();
         var session = await mqtt.StartSessionAsync();
         await Poll(mqtt, session, 230);
         mqtt.Time.Advance(TimeSpan.FromSeconds(11));
@@ -166,7 +179,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task One_device_going_offline_changes_nothing_for_another()
     {
-        var mqtt = new MqttHarness();
+        var mqtt = Mqtt();
         var session = await mqtt.StartSessionAsync();
         mqtt.Answer(1, (MeterQuantity.Voltage, 230));
         mqtt.Answer(2, (MeterQuantity.Voltage, 231));
@@ -190,7 +203,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task Unchanged_values_are_published_once_per_heartbeat()
     {
-        var mqtt = new MqttHarness();
+        var mqtt = Mqtt();
         var session = await mqtt.StartSessionAsync();
         mqtt.Answer(1, (MeterQuantity.Voltage, 230));
         await Tick(session);
@@ -209,7 +222,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task Values_that_differ_only_in_what_is_rounded_away_are_unchanged_values()
     {
-        var mqtt = new MqttHarness();
+        var mqtt = Mqtt();
         var session = await mqtt.StartSessionAsync();
         mqtt.Answer(1, (MeterQuantity.Voltage, 230.20));
         await Tick(session);
@@ -226,7 +239,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task Changing_values_are_published_at_most_once_per_minimum_interval()
     {
-        var mqtt = new MqttHarness(options => options.MinPublishInterval = TimeSpan.FromSeconds(5));
+        var mqtt = Mqtt(options => options.MinPublishInterval = TimeSpan.FromSeconds(5));
         var session = await mqtt.StartSessionAsync();
         mqtt.Answer(1, (MeterQuantity.Voltage, 200));
         await Tick(session);
@@ -246,7 +259,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task With_the_default_interval_a_value_that_changes_every_second_is_published_every_second()
     {
-        var mqtt = new MqttHarness();
+        var mqtt = Mqtt();
         var session = await mqtt.StartSessionAsync();
         mqtt.Answer(1, (MeterQuantity.Voltage, 200));
         await Tick(session);
@@ -264,7 +277,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task Nothing_is_published_to_the_state_topic_while_a_device_is_offline()
     {
-        var mqtt = new MqttHarness();
+        var mqtt = Mqtt();
         var session = await mqtt.StartSessionAsync();
         mqtt.Answer(1, (MeterQuantity.Voltage, 230));
         await Tick(session);
@@ -283,7 +296,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task An_unknown_value_is_published_as_null()
     {
-        var mqtt = new MqttHarness();
+        var mqtt = Mqtt();
         var session = await mqtt.StartSessionAsync();
 
         mqtt.Answer(1, (MeterQuantity.Voltage, 230.2));
@@ -300,7 +313,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task A_new_connection_is_told_everything_again()
     {
-        var mqtt = new MqttHarness();
+        var mqtt = Mqtt();
         var first = await mqtt.StartSessionAsync();
         mqtt.Answer(1, (MeterQuantity.Voltage, 230));
         await Tick(first);
@@ -321,7 +334,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task A_device_that_went_silent_while_the_broker_was_away_is_offline_on_the_new_connection()
     {
-        var mqtt = new MqttHarness();
+        var mqtt = Mqtt();
         var first = await mqtt.StartSessionAsync();
         mqtt.Answer(1, (MeterQuantity.Voltage, 230));
         await Tick(first);
@@ -338,7 +351,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task Stopping_says_offline_for_the_hub()
     {
-        var mqtt = new MqttHarness();
+        var mqtt = Mqtt();
         var session = await mqtt.StartSessionAsync();
         mqtt.Connection.ClearPublished();
 
@@ -352,7 +365,7 @@ public class MqttSessionStateTests
     [Fact]
     public async Task Another_topic_prefix_moves_every_topic()
     {
-        var mqtt = new MqttHarness(options => options.TopicPrefix = "garage");
+        var mqtt = Mqtt(options => options.TopicPrefix = "garage");
         var session = await mqtt.StartSessionAsync();
 
         mqtt.Answer(1, (MeterQuantity.Voltage, 230));

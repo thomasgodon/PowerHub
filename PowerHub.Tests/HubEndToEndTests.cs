@@ -1,8 +1,11 @@
 using System.Buffers.Binary;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using PowerHub.Application;
 using PowerHub.Application.Board;
+using PowerHub.Application.Outputs;
 using PowerHub.Domain;
 using PowerHub.Tests.Fakes;
 
@@ -11,8 +14,8 @@ namespace PowerHub.Tests;
 /// <summary>
 /// The whole hub as it starts in a container (<see cref="PowerHubHost"/>, real configuration
 /// binding, real polling, the real Modbus library, the real driver) against a fake Modbus TCP
-/// server on the loopback interface. One path through everything, on a real clock; the details
-/// are tested where they live.
+/// server on the loopback interface, and with MQTT against a broker inside the test process.
+/// One path through everything, on a real clock; the details are tested where they live.
 /// </summary>
 public class HubEndToEndTests
 {
@@ -75,6 +78,73 @@ public class HubEndToEndTests
         {
             await app.StopAsync();
         }
+    }
+
+    [Fact]
+    public async Task A_meter_read_from_a_gateway_arrives_at_a_broker_as_a_home_assistant_device()
+    {
+        await using var gateway = new FakeModbusServer { Handler = Answer };
+        await using var broker = await LoopbackMqttBroker.StartAsync();
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration.Sources.Clear();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["PowerHubOptions:Lines:0:Name"] = "line1",
+            ["PowerHubOptions:Lines:0:Host"] = "127.0.0.1",
+            ["PowerHubOptions:Lines:0:Port"] = gateway.Port.ToString(),
+            ["PowerHubOptions:Lines:0:PollInterval"] = "00:00:00.100",
+            ["PowerHubOptions:Lines:0:Devices:0:Key"] = "meter1",
+            ["PowerHubOptions:Lines:0:Devices:0:Name"] = "Meter 1",
+            ["PowerHubOptions:Lines:0:Devices:0:Type"] = "SDM120M",
+            ["PowerHubOptions:Lines:0:Devices:0:UnitId"] = "5",
+            ["MqttOptions:Host"] = "127.0.0.1",
+            ["MqttOptions:Port"] = broker.Port.ToString(),
+        });
+
+        const string discoveryTopic = "homeassistant/device/powerhub_meter1/config";
+        const string stateTopic = "powerhub/meter1/state";
+
+        await using var app = PowerHubHost.Build(builder);
+        await app.StartAsync();
+        try
+        {
+            // Announced with its serial number, online, and its values published.
+            await Eventually.Holds(() =>
+                broker.Payloads(discoveryTopic).Any(payload => payload.Contains("\"sn\":", StringComparison.Ordinal)) &&
+                broker.Payloads("powerhub/meter1/availability").LastOrDefault() == "online" &&
+                broker.Payloads(stateTopic).Length > 0);
+
+            var discovery = JsonNode.Parse(broker.Payloads(discoveryTopic)[^1])!;
+            Assert.Equal("Meter 1", discovery["dev"]!["name"]!.GetValue<string>());
+            Assert.Equal("Eastron", discovery["dev"]!["mf"]!.GetValue<string>());
+            Assert.Equal((0x3000 + 5).ToString(), discovery["dev"]!["sn"]!.GetValue<string>());
+            Assert.Equal("010A", discovery["dev"]!["sw"]!.GetValue<string>());
+            Assert.Equal(HubVersion.Current, discovery["o"]!["sw"]!.GetValue<string>());
+            Assert.Equal(21, discovery["cmps"]!.AsObject().Count);
+
+            var state = JsonNode.Parse(broker.Payloads(stateTopic)[^1])!;
+            Assert.Equal(230.2, state["voltage"]!.GetValue<double>());
+            Assert.Equal(5, state["current"]!.GetValue<double>());
+            Assert.Equal(1250, state["import_reactive_energy"]!.GetValue<double>());
+            Assert.Equal(discovery["cmps"]!.AsObject().Select(component => component.Key), state.AsObject().Select(value => value.Key));
+
+            // What stays on the broker for whoever subscribes later: status, availability and
+            // state, not the discovery.
+            Assert.Equal("online", await broker.RetainedAsync("powerhub/status"));
+            Assert.Equal("online", await broker.RetainedAsync("powerhub/meter1/availability"));
+            Assert.NotNull(await broker.RetainedAsync(stateTopic));
+            Assert.Null(await broker.RetainedAsync(discoveryTopic));
+
+            var output = Assert.Single(app.Services.GetServices<IOutputStatus>());
+            Assert.True(output.Connected);
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
+
+        Assert.Equal("offline", await broker.RetainedAsync("powerhub/status"));
     }
 
     /// <summary>An SDM120M with a few known values; every other register is zero.</summary>

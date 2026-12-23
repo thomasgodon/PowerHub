@@ -6,7 +6,7 @@ but the gateway's address, the meters' Modbus addresses and a broker.
 
 > **Status: under construction.** The project is being built in the steps described in
 > [`docs/epics/`](docs/epics/README.md). This version reads the configured meters and publishes
-> their values on MQTT; Home Assistant discovery and the dashboard follow. Until
+> their values on MQTT with Home Assistant discovery; the dashboard follows. Until
 > the first release there is no `latest` image; `unstable` is built from `main`.
 
 ## Supported meters
@@ -187,6 +187,11 @@ Section `MqttOptions`. MQTT is on by default and does nothing until it has a bro
   `HeartbeatInterval`, and not at all while the meter is offline: the last values stay on the
   broker, and the availability topic says that they are old. A value the hub does not have is
   `null`, never `0`.
+- **Home Assistant** (2025.6 or newer, with the MQTT integration on the same broker) finds every
+  configured meter by itself, as a device with the meter's values as entities. A meter that has
+  not answered yet is there too, as unavailable. Its serial number and software version follow
+  with its first answer. After a restart of Home Assistant the hub announces the meters again
+  within a few seconds. `DiscoveryEnabled=false` switches this off; the topics above stay.
 - **A password without TLS** is sent readable to the broker. The hub warns once when that broker
   is another machine than its own (`localhost`, a loopback address, `host.docker.internal`).
 

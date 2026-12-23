@@ -12,9 +12,17 @@ public class MqttPublisherServiceTests
 {
     private const string Status = "powerhub/status";
 
+    /// <summary>
+    /// A started service. Without Home Assistant discovery unless a test switches it on: these
+    /// tests are about the connection, and count what is said on the status topic.
+    /// </summary>
     private static async Task<MqttHarness> Started(Action<MqttOptions>? configure = null, Action<MqttHarness>? prepare = null)
     {
-        var mqtt = new MqttHarness(configure);
+        var mqtt = new MqttHarness(options =>
+        {
+            options.DiscoveryEnabled = false;
+            configure?.Invoke(options);
+        });
         prepare?.Invoke(mqtt);
         await mqtt.Service.StartAsync(CancellationToken.None);
         return mqtt;
@@ -107,6 +115,44 @@ public class MqttPublisherServiceTests
         Assert.Equal(
             ["powerhub/status", "powerhub/meter1/availability", "powerhub/meter1/state", "powerhub/meter2/availability"],
             mqtt.Connection.PublishedTopics.Take(4));
+
+        await mqtt.Service.StopAsync(CancellationToken.None);
+    }
+
+    // --- Home Assistant ---
+
+    [Fact]
+    public async Task With_discovery_the_devices_are_announced_right_after_connecting()
+    {
+        var mqtt = await Started(options => options.DiscoveryEnabled = true);
+        await mqtt.RunUntilAsync(() => mqtt.Connection.PublishedTo("powerhub/meter2/availability").Length == 1, "the devices are reported");
+
+        Assert.Equal(
+            [
+                Status,
+                "homeassistant/device/powerhub_meter1/config", Status, "powerhub/meter1/availability",
+                "homeassistant/device/powerhub_meter2/config", Status, "powerhub/meter2/availability",
+            ],
+            mqtt.Connection.PublishedTopics);
+        Assert.Contains(("homeassistant/status", MqttQos.AtLeastOnce), mqtt.Connection.Subscriptions);
+
+        await mqtt.Service.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Home_assistants_birth_message_reaches_the_session_and_the_devices_are_announced_again()
+    {
+        var mqtt = await Started(options => options.DiscoveryEnabled = true);
+        await mqtt.RunUntilAsync(() => mqtt.Connection.PublishedTo("powerhub/meter2/availability").Length == 1, "the devices are reported");
+        mqtt.Connection.ClearPublished();
+
+        await mqtt.Connection.DeliverAsync("homeassistant/status", "online");
+        await mqtt.RunUntilAsync(
+            () => mqtt.Connection.PublishedTo("homeassistant/device/powerhub_meter2/config").Length == 1,
+            "the devices are announced again");
+
+        Assert.Single(mqtt.Connection.PublishedTo("homeassistant/device/powerhub_meter1/config"));
+        Assert.Single(mqtt.Connection.Connects); // on the same connection
 
         await mqtt.Service.StopAsync(CancellationToken.None);
     }

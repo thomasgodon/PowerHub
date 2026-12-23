@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-23 |
-| Status | stories 1 to 3 built; stories 4 and 5 proposed |
+| Status | stories 1 to 4 built; story 5 proposed |
 | Needs | epic 2 |
 
 ## 1. Why
@@ -149,8 +149,9 @@ One row per quantity. The table is this version's complete list (the Eastron SDM
   down. Declared as always-increasing, every decrease would be counted as a reset.
 - Reactive energy is published in `varh`, the base unit, whatever unit the meter reports it in
   (the SDM120M reports kvarh; its driver converts).
-- **To verify in story 4 against Home Assistant's documentation:** that `power_factor` accepts a
-  value without a unit in the minimum supported version.
+- Verified in story 4 against Home Assistant's documentation (decision 7h): every unit and
+  device class of this table is accepted, `power_factor` without a unit included. The
+  `reactive_energy` class sets the minimum Home Assistant version: 2025.6.
 
 ### 4.5 Availability
 
@@ -222,7 +223,8 @@ Rules:
 - Disabled-by-default entities carry `"enabled_by_default": false`. Home Assistant applies that
   flag only the first time it sees an entity, so changing the list later affects new
   installations only.
-- The README states the minimum Home Assistant version (device-based discovery needs 2024.11).
+- The README states the minimum Home Assistant version: **2025.6** (device-based discovery
+  needs 2024.11; the `reactive_energy` device class needs 2025.6; see decision 7h).
 
 ### 4.8 Behaviour
 
@@ -456,11 +458,31 @@ do not.
 **7g. No hub-side derived values.** No net power, no sums over meters, no daily counters. Those
 are choices about an installation, and the receiving system is the place for them.
 
+**7h. The minimum Home Assistant version is 2025.6.** Checked for story 4 against Home
+Assistant's documentation (the MQTT integration, the sensor integration, the MQTT sensor) and
+its release notes:
+
+- `power_factor` is documented as "without a unit or in %": the entity is announced without a
+  unit and its value is the plain factor (0.957).
+- `var` (`reactive_power`), `VA` (`apparent_power`), `varh` (`reactive_energy`), `kWh`
+  (`energy`), `Hz`, `V`, `A` and `W` are all listed for their class.
+- Device-based discovery (the `device` topic with `cmps`) came with 2024.11; the origin (`o`) is
+  required in it, and `availability` and `state_topic` at the top level apply to every
+  component.
+- The `reactive_energy` device class came with **2025.6**. An older Home Assistant rejects an
+  entity with a device class it does not know, so 2025.6 is the minimum, not 2024.11. The three
+  reactive energies are disabled by default, but they are still announced. Announcing them
+  without a device class on older versions would need the hub to know the receiver's version,
+  which it does not; leaving the class out for everybody would make the entities worse for
+  current versions. Neither was done.
+- Not checked against a running Home Assistant: no test needs one. The acceptance points of
+  story 4 that name Home Assistant are covered by the documented format and the golden tests.
+
 ## 8. Risks
 
 | Risk | Consequence | Mitigation |
 |---|---|---|
-| A unit or device class is not accepted by the minimum Home Assistant version | an entity is rejected at discovery | verified before story 4 is built; golden tests pin the result |
+| A unit or device class is not accepted by the minimum Home Assistant version | an entity is rejected at discovery | verified before story 4 was built (7h: the minimum became 2025.6); golden tests pin the result |
 | Two hubs with the same prefix or client id | they disconnect each other in a loop, or overwrite each other's values | documented with the options; the default client id follows the prefix |
 | The total energies are used in the energy dashboard | double counting on a meter that sees both directions | disabled by default; the README says which values to use |
 | A user changes a key | a new device, the old one orphaned | stated with the option and in the README |

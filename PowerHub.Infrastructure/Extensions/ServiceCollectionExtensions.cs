@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using PowerHub.Application;
 using PowerHub.Application.Board;
 using PowerHub.Application.Lines;
 using PowerHub.Application.Meters;
@@ -32,6 +33,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<MqttOutput>();
         services.AddSingleton<IMeterBoardObserver>(provider => provider.GetRequiredService<MqttOutput>());
         services.AddSingleton<IOutputStatus>(provider => provider.GetRequiredService<MqttOutput>());
+        services.AddSingleton(new HubInfo("PowerHub", HubVersion.Current, HubInfo.ProjectUrl));
         services.AddSingleton<Func<MqttSession>>(provider => () => ActivatorUtilities.CreateInstance<MqttSession>(provider));
         services.AddHostedService<MqttPublisherService>();
 
