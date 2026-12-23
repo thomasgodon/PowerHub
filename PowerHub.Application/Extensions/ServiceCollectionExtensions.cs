@@ -2,8 +2,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using PowerHub.Application.Board;
+using PowerHub.Application.Dashboard;
 using PowerHub.Application.Meters;
 using PowerHub.Application.Options;
+using PowerHub.Application.Outputs;
 using PowerHub.Application.Polling;
 
 namespace PowerHub.Application.Extensions;
@@ -31,6 +33,28 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<MeterBoard>();
         services.AddSingleton<IMeterBoard>(provider => provider.GetRequiredService<MeterBoard>());
         services.AddHostedService<PollingService>();
+
+        // Checked at start like the installation, whether or not the dashboard is served.
+        services.AddOptions<DashboardOptions>().ValidateOnStart();
+        services.AddSingleton<IValidateOptions<DashboardOptions>, DashboardOptionsValidator>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers what feeds the dashboard: an observer of the board and the service that turns
+    /// its notes into snapshots. Called by the host only when the dashboard is switched on, so
+    /// that a hub without it observes nothing and builds nothing.
+    /// </summary>
+    public static IServiceCollection AddDashboard(this IServiceCollection services)
+    {
+        services.AddSingleton(provider => new DashboardFeed(
+            provider.GetRequiredService<IMeterBoard>(),
+            provider.GetServices<IOutputStatus>(),
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IDashboardFeed>(provider => provider.GetRequiredService<DashboardFeed>());
+        services.AddSingleton<IMeterBoardObserver>(provider => provider.GetRequiredService<DashboardFeed>());
+        services.AddHostedService<DashboardService>();
 
         return services;
     }

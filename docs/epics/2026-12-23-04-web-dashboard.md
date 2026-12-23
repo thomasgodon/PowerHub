@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-23 |
-| Status | proposed |
+| Status | story 1 built; stories 2 to 4 proposed |
 | Needs | epic 2. Shows the MQTT status of epic 3 when that exists. |
 
 ## 1. Why
@@ -125,10 +125,13 @@ with any release. Integrations use MQTT. The README says so next to `/api/snapsh
 - The broadcaster keeps the latest snapshot and one small bounded queue per connected client.
   When a client is slower than the hub, its **oldest** queued snapshot is dropped: a slow browser
   gets fewer updates and never makes the hub wait or grow.
-- Snapshots are built at most a few times per second. With many devices answering in quick
-  succession the changes within that window share one snapshot.
-- When nothing changes (every device unavailable) a snapshot is still sent every few seconds, so
-  the page can tell "nothing new" from "connection lost".
+- Snapshots are built at most a few times per second (four). With many devices answering in
+  quick succession the changes within that window share one snapshot.
+- When nothing changes (every device unavailable) a snapshot is still sent every few seconds
+  (five), so the page can tell "nothing new" from "connection lost".
+- An output does not announce a change of its status; the dashboard compares it at every tick,
+  so a broker that goes away shows within a quarter of a second, not with the next reading.
+- While no client is connected nothing is built; `/api/snapshot` builds its answer when asked.
 - With the dashboard disabled the observer is not registered and nothing is built.
 
 ### 4.5 The page

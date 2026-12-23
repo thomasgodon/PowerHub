@@ -14,7 +14,7 @@ public class MqttStateDocumentTests
     private static readonly MeterKey Meter = MeterKey.Parse("meter1");
     private static readonly DateTimeOffset Now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
-    private static readonly IReadOnlyList<QuantityEntry> Sdm120m = QuantityCatalogue.For(new Sdm120mDriver().Quantities);
+    private static readonly IReadOnlyList<QuantityEntry> Sdm120m = MqttQuantityCatalogue.For(new Sdm120mDriver().Quantities);
 
     private static MeterReading Reading(IEnumerable<MeterQuantity> offered, params (MeterQuantity Quantity, double? Value)[] values)
     {
@@ -25,7 +25,7 @@ public class MqttStateDocumentTests
     private static string Document(MeterQuantity quantity, double? value)
     {
         MeterQuantity[] offered = [quantity];
-        return MqttStateDocument.Build(QuantityCatalogue.For(offered), Reading(offered, (quantity, value)));
+        return MqttStateDocument.Build(MqttQuantityCatalogue.For(offered), Reading(offered, (quantity, value)));
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public class MqttStateDocumentTests
         MeterQuantity[] offered = [MeterQuantity.ActivePower, MeterQuantity.ImportActiveEnergy];
 
         var json = MqttStateDocument.Build(
-            QuantityCatalogue.For(offered),
+            MqttQuantityCatalogue.For(offered),
             Reading(offered, (MeterQuantity.ActivePower, 412), (MeterQuantity.ImportActiveEnergy, null)));
 
         Assert.Equal("""{"active_power":412,"import_active_energy":null}""", json);
@@ -120,8 +120,8 @@ public class MqttStateDocumentTests
         MeterQuantity[] otherWay = [MeterQuantity.ActivePower, MeterQuantity.Voltage, MeterQuantity.Frequency];
         (MeterQuantity, double?)[] values = [(MeterQuantity.Frequency, 50), (MeterQuantity.Voltage, 230), (MeterQuantity.ActivePower, 412)];
 
-        var first = MqttStateDocument.Build(QuantityCatalogue.For(oneWay), Reading(oneWay, values));
-        var second = MqttStateDocument.Build(QuantityCatalogue.For(otherWay), Reading(otherWay, values));
+        var first = MqttStateDocument.Build(MqttQuantityCatalogue.For(oneWay), Reading(oneWay, values));
+        var second = MqttStateDocument.Build(MqttQuantityCatalogue.For(otherWay), Reading(otherWay, values));
 
         Assert.Equal("""{"voltage":230,"active_power":412,"frequency":50}""", first);
         Assert.Equal(first, second);
@@ -173,7 +173,7 @@ public class MqttStateDocumentTests
     [InlineData(MeterQuantity.TotalActiveEnergy, 99999.9995, "100000")]
     public void A_value_is_rounded_half_away_from_zero_to_the_decimals_of_its_unit(MeterQuantity quantity, double value, string written)
     {
-        var key = QuantityCatalogue.For([quantity])[0].Key;
+        var key = MqttQuantityCatalogue.For([quantity])[0].Key;
 
         Assert.Equal($$"""{"{{key}}":{{written}}}""", Document(quantity, value));
     }
@@ -187,7 +187,7 @@ public class MqttStateDocumentTests
     [InlineData(MeterQuantity.ImportActiveEnergy, -0.0004)]
     public void A_value_that_rounds_to_minus_zero_is_written_as_zero(MeterQuantity quantity, double value)
     {
-        var key = QuantityCatalogue.For([quantity])[0].Key;
+        var key = MqttQuantityCatalogue.For([quantity])[0].Key;
 
         Assert.Equal($$"""{"{{key}}":0}""", Document(quantity, value));
     }
@@ -221,10 +221,10 @@ public class MqttStateDocumentTests
         {
             var reading = new MeterReading(Meter, Now, driver.Quantities.Select(quantity => KeyValuePair.Create(quantity, (double?)1)));
 
-            using var document = JsonDocument.Parse(MqttStateDocument.Build(QuantityCatalogue.For(driver.Quantities), reading));
+            using var document = JsonDocument.Parse(MqttStateDocument.Build(MqttQuantityCatalogue.For(driver.Quantities), reading));
 
             var keys = document.RootElement.EnumerateObject().Select(property => property.Name).ToArray();
-            var expected = QuantityCatalogue.Entries
+            var expected = MqttQuantityCatalogue.Entries
                 .Where(entry => driver.Quantities.Contains(entry.Quantity))
                 .Select(entry => entry.Key)
                 .ToArray();

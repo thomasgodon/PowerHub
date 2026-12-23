@@ -92,7 +92,7 @@ internal static class MqttDiscoveryDocument
             writer.WriteString("state_topic", topics.State(key));
 
             writer.WriteStartObject("cmps");
-            foreach (var entry in QuantityCatalogue.For(input.Info.Quantities))
+            foreach (var entry in MqttQuantityCatalogue.For(input.Info.Quantities))
             {
                 writer.WriteStartObject(entry.Key);
                 writer.WriteString("p", "sensor");

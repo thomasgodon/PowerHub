@@ -33,7 +33,17 @@ public static class PowerHubHost
             .AddOptions<PowerHubOptions>()
             .Bind(builder.Configuration.GetSection(PowerHubOptions.SectionName));
 
-        // No dashboard yet, so nothing to listen for. Registered after the builder's own web
+        // Read here and not from the built provider: what is registered depends on it. With the
+        // dashboard switched off nothing observes the board for it and nothing is built.
+        var dashboardSection = builder.Configuration.GetSection(DashboardOptions.SectionName);
+        var dashboard = dashboardSection.Get<DashboardOptions>() ?? new DashboardOptions();
+        builder.Services.AddOptions<DashboardOptions>().Bind(dashboardSection);
+        if (dashboard.Enabled)
+        {
+            builder.Services.AddDashboard();
+        }
+
+        // Nothing is served yet, so nothing to listen for. Registered after the builder's own web
         // server, so this one is the server the host starts.
         builder.Services.AddSingleton<IServer, NoListeningServer>();
 

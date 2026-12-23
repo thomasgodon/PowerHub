@@ -231,7 +231,7 @@ internal sealed class MqttSession
     /// <summary>What this connection has been told about one device so far.</summary>
     private sealed class DeviceSession(MqttDevice device, MqttTopics topics)
     {
-        private readonly IReadOnlyList<QuantityEntry> _entries = QuantityCatalogue.For(device.Info.Quantities);
+        private readonly IReadOnlyList<QuantityEntry> _entries = MqttQuantityCatalogue.For(device.Info.Quantities);
 
         // The JSON of the reading it was built from, so that a tick without a new reading costs nothing.
         private MeterReading? _jsonReading;

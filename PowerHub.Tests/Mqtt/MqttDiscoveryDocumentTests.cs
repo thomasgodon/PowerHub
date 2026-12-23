@@ -164,7 +164,7 @@ public class MqttDiscoveryDocumentTests
         var components = message["cmps"]!.AsObject();
 
         var reading = new MeterReading(info.Key, DateTimeOffset.UnixEpoch, info.Quantities.Select(quantity => KeyValuePair.Create(quantity, (double?)1)));
-        using var state = JsonDocument.Parse(MqttStateDocument.Build(QuantityCatalogue.For(info.Quantities), reading));
+        using var state = JsonDocument.Parse(MqttStateDocument.Build(MqttQuantityCatalogue.For(info.Quantities), reading));
 
         Assert.Equal(21, components.Count);
         Assert.Equal(state.RootElement.EnumerateObject().Select(property => property.Name), components.Select(component => component.Key));

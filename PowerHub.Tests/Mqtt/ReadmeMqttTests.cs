@@ -42,7 +42,7 @@ public class ReadmeMqttTests
             .Select(row => (Key: row[0].Trim('`'), Unit: row[2], Enabled: row[3]))
             .ToArray();
 
-        var catalogue = QuantityCatalogue.Entries
+        var catalogue = MqttQuantityCatalogue.Entries
             .Select(entry => (entry.Key, Unit: entry.Unit ?? string.Empty, Enabled: entry.EnabledByDefault ? "yes" : "no"))
             .ToArray();
 

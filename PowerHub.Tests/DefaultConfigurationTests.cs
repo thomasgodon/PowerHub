@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using PowerHub.Application.Dashboard;
+using PowerHub.Application.Options;
 using PowerHub.Application.Outputs;
 using PowerHub.Infrastructure.Mqtt;
 
@@ -98,6 +100,25 @@ public class DefaultConfigurationTests
         Assert.True(output.Enabled);
         Assert.False(output.Active);
         Assert.False(output.Connected);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_dashboard_is_on_and_on_port_8080(bool fromTheCommittedFile)
+    {
+        var builder = NewBuilder();
+        if (fromTheCommittedFile)
+        {
+            builder.Configuration.AddJsonFile(CommittedSettings, optional: false);
+        }
+
+        await using var app = PowerHubHost.Build(builder);
+
+        var options = app.Services.GetRequiredService<IOptions<DashboardOptions>>().Value;
+        Assert.True(options.Enabled);
+        Assert.Equal(8080, options.Port);
+        Assert.NotNull(app.Services.GetService<IDashboardFeed>());
     }
 
     [Fact]

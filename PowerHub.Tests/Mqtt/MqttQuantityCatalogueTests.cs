@@ -8,11 +8,12 @@ using PowerHub.Infrastructure.Mqtt;
 namespace PowerHub.Tests.Mqtt;
 
 /// <summary>
-/// The catalogue is the hub's public MQTT interface, so it is written out here a second time:
+/// The catalogue is the hub's public MQTT interface, so it is written out here a second time,
+/// with the shared catalogue's columns (key, name, unit, decimals) and Home Assistant's:
 /// a change to a key, a unit, a class or to what is enabled by default is a change to this file,
 /// made on purpose.
 /// </summary>
-public partial class QuantityCatalogueTests
+public partial class MqttQuantityCatalogueTests
 {
     private static readonly (string Key, string Name, string? Unit, string DeviceClass, string StateClass, bool Enabled, int Decimals)[] Expected =
     [
@@ -45,7 +46,7 @@ public partial class QuantityCatalogueTests
     [Fact]
     public void The_catalogue_is_the_documented_table_in_its_order()
     {
-        var actual = QuantityCatalogue.Entries
+        var actual = MqttQuantityCatalogue.Entries
             .Select(entry => (entry.Key, entry.Name, entry.Unit, entry.DeviceClass, entry.StateClass, entry.EnabledByDefault, entry.Decimals))
             .ToArray();
 
@@ -57,7 +58,7 @@ public partial class QuantityCatalogueTests
     {
         Assert.Equal(
             ["voltage", "current", "active_power", "power_factor", "frequency", "import_active_energy", "export_active_energy"],
-            QuantityCatalogue.Entries.Where(entry => entry.EnabledByDefault).Select(entry => entry.Key));
+            MqttQuantityCatalogue.Entries.Where(entry => entry.EnabledByDefault).Select(entry => entry.Key));
     }
 
     [Fact]
@@ -66,29 +67,29 @@ public partial class QuantityCatalogueTests
         foreach (var quantity in Enum.GetValues<MeterQuantity>())
         {
             Assert.True(
-                QuantityCatalogue.Contains(quantity),
+                MqttQuantityCatalogue.Contains(quantity),
                 $"The quantity {quantity} has no row in the MQTT catalogue: it would never be published.");
         }
 
-        Assert.Equal(Enum.GetValues<MeterQuantity>().Length, QuantityCatalogue.Entries.Count);
+        Assert.Equal(Enum.GetValues<MeterQuantity>().Length, MqttQuantityCatalogue.Entries.Count);
     }
 
     [Fact]
     public void A_key_is_unique_and_in_snake_case()
     {
-        var keys = QuantityCatalogue.Entries.Select(entry => entry.Key).ToArray();
+        var keys = MqttQuantityCatalogue.Entries.Select(entry => entry.Key).ToArray();
 
         Assert.Equal(keys.Length, keys.Distinct(StringComparer.Ordinal).Count());
         Assert.All(keys, key => Assert.Matches(SnakeCase(), key));
         Assert.Equal(
-            QuantityCatalogue.Entries.Count,
-            QuantityCatalogue.Entries.Select(entry => entry.Quantity).Distinct().Count());
+            MqttQuantityCatalogue.Entries.Count,
+            MqttQuantityCatalogue.Entries.Select(entry => entry.Quantity).Distinct().Count());
     }
 
     [Fact]
     public void A_name_is_short_and_in_sentence_case()
     {
-        Assert.All(QuantityCatalogue.Entries, entry =>
+        Assert.All(MqttQuantityCatalogue.Entries, entry =>
         {
             Assert.True(char.IsUpper(entry.Name[0]), entry.Name);
             Assert.Equal(entry.Name[1..], entry.Name[1..].ToLowerInvariant());
@@ -100,13 +101,13 @@ public partial class QuantityCatalogueTests
     public void Every_unit_of_the_hub_has_a_rounding()
     {
         // A unit without one throws; a new unit must decide how it is rounded.
-        Assert.All(QuantityCatalogue.Entries, entry => Assert.InRange(entry.Decimals, 0, 3));
+        Assert.All(MqttQuantityCatalogue.Entries, entry => Assert.InRange(entry.Decimals, 0, 3));
     }
 
     [Fact]
     public void The_rows_of_a_meter_type_come_in_catalogue_order_whatever_order_the_type_lists_them_in()
     {
-        var rows = QuantityCatalogue.For([MeterQuantity.ImportActiveEnergy, MeterQuantity.Frequency, MeterQuantity.Voltage]);
+        var rows = MqttQuantityCatalogue.For([MeterQuantity.ImportActiveEnergy, MeterQuantity.Frequency, MeterQuantity.Voltage]);
 
         Assert.Equal(["voltage", "frequency", "import_active_energy"], rows.Select(row => row.Key));
     }
@@ -114,7 +115,7 @@ public partial class QuantityCatalogueTests
     [Fact]
     public void A_quantity_without_a_row_is_an_error_that_names_it()
     {
-        var error = Assert.Throws<InvalidOperationException>(() => QuantityCatalogue.For([MeterQuantity.Voltage, (MeterQuantity)999]));
+        var error = Assert.Throws<InvalidOperationException>(() => MqttQuantityCatalogue.For([MeterQuantity.Voltage, (MeterQuantity)999]));
 
         Assert.Contains("999", error.Message);
     }
@@ -134,7 +135,7 @@ public partial class QuantityCatalogueTests
             foreach (var quantity in driver.Quantities)
             {
                 Assert.True(
-                    QuantityCatalogue.Contains(quantity),
+                    MqttQuantityCatalogue.Contains(quantity),
                     $"{driver.Type} offers {quantity}, which has no row in the MQTT catalogue.");
             }
         }

@@ -152,6 +152,15 @@ put the lines in a configuration file and mount it (the Compose example shows ho
 
 Section `MqttOptions`: see [Home Assistant over MQTT](#home-assistant-over-mqtt).
 
+### Dashboard
+
+Section `DashboardOptions`. The page itself is not served yet in this version.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Enabled` | `true` | serve the dashboard |
+| `Port` | `8080` | the port the hub will listen on; 1 to 65535 |
+
 ### The gateway
 
 The hub speaks **Modbus TCP**. Most RS485-to-Ethernet gateways ship in a *transparent* mode that
