@@ -8,12 +8,19 @@
 #   powerhub.json              your lines and devices (see the README, "Lines and devices")
 #   .env                       POWERHUB_MQTT_PASSWORD=<the hub's password>; do not commit it
 #
-# Before the first start, create the two users (each command asks for a password):
+# Before the first start, create the two users (the first two commands each ask for a password)
+# and hand the file to the broker, which does not run as root and refuses a password file that
+# is not its own:
 #
 #   docker compose run --rm mosquitto mosquitto_passwd -c /mosquitto/config/passwords powerhub
 #   docker compose run --rm mosquitto mosquitto_passwd /mosquitto/config/passwords homeassistant
+#   docker compose run --rm mosquitto chown mosquitto:mosquitto /mosquitto/config/passwords
 #
 # Then: docker compose up -d
+#
+# If the broker stops at once with 'Unable to open pwfile', the third command is what is missing.
+# On Docker Desktop for Windows a folder of the Windows machine does not keep that ownership:
+# use a named volume for /mosquitto/config there.
 #
 # In Home Assistant, add the MQTT integration with this machine's address, port 1883 and the
 # user "homeassistant".
