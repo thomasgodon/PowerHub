@@ -12,8 +12,9 @@ namespace PowerHub.Tests.Fakes;
 /// B  input 0x0010 × 1  slow   import active energy
 /// C  input 0x0020 × 1  slow   frequency
 /// D  input 0x0030 × 1  slow   total active energy
-/// identification: holding 0x0100 × 1 (serial number), 0x0101 × 1 (model code, expected 0042)
+/// identification: holding 0x0100 × 1 (serial number), 0x0101 × 1 (model code, expected 0000)
 /// </code>
+/// A line that answers everything with zeros is therefore a line of well-behaved fake meters.
 /// </summary>
 internal sealed class FakeMeterDriver : IMeterDriver
 {
@@ -49,7 +50,7 @@ internal sealed class FakeMeterDriver : IMeterDriver
 
     public IReadOnlyList<RegisterBlock> IdentificationBlocks { get; } = [SerialBlock, ModelBlock];
 
-    public string? ExpectedModelCode => "0042";
+    public string? ExpectedModelCode => "0000";
 
     public IReadOnlyList<MeterQuantity> QuantitiesIn(RegisterBlock block) => Map[block];
 

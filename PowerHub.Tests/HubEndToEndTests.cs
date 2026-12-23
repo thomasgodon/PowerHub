@@ -62,6 +62,12 @@ public class HubEndToEndTests
             Assert.Equal(5d, first.Reading[MeterQuantity.Current]);
             Assert.Equal(6d, board.Meters[1].Reading![MeterQuantity.Current]);
 
+            // And said who it is.
+            Assert.Equal((0x3000 + 5).ToString(), first.Identity.SerialNumber);
+            Assert.Equal("0020", first.Identity.ModelCode);
+            Assert.Equal("010A", first.Identity.FirmwareVersion);
+            Assert.Equal((0x3000 + 6).ToString(), board.Meters[1].Identity.SerialNumber);
+
             Assert.True(board.Lines[0].Connected);
             Assert.Equal(1, gateway.Connections);
         }
@@ -89,8 +95,16 @@ public class HubEndToEndTests
             Put(0x0000, 230.2f);
             Put(0x0006, request.UnitId); // the current tells the meters apart
             Put(0x004C, 1.25f);
+            return new ModbusReply.Registers(data);
         }
 
-        return new ModbusReply.Registers(data);
+        // The identification, in holding registers.
+        return request.Start switch
+        {
+            0xFC00 => new ModbusReply.Registers([0x00, 0x00, 0x30, request.UnitId]), // serial number
+            0xFC02 => new ModbusReply.Registers([0x00, 0x20]),                       // meter code
+            0xFC03 => new ModbusReply.Registers([0x01, 0x0A]),                       // software version
+            _ => new ModbusReply.Exception(2),
+        };
     }
 }

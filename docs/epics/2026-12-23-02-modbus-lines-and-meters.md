@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-23 |
-| Status | stories 1 to 5 built; stories 6 and 7 proposed |
+| Status | stories 1 to 6 built; story 7 proposed |
 | Needs | epic 1 |
 
 Register facts in this document come from `.claude/skills/power-meter-modbus/` (the meter:
@@ -218,7 +218,11 @@ Block A holds what changes from second to second. The slow blocks hold counters 
 that a meter updates slowly by nature, and the mains frequency.
 
 Identification, holding registers (function 03), read when a device is first reached and again
-whenever it comes back after being unavailable (the meter may have been replaced):
+whenever it comes back after being unavailable (the meter may have been replaced). It is read
+right after the device's first block was answered, and stored together with that turn's reading:
+an absent device costs one timeout, and an output never sees a reading of a device it could not
+yet know the identity of. It is attempted once per appearance, not every round; what could not be
+read stays unknown.
 
 | Value | Address | Format |
 |---|---|---|
@@ -250,7 +254,7 @@ One **round**:
 1. Make sure the connection is open (5.6).
 2. For each enabled device, in configuration order: read its blocks that are due this round (see
    "Fast and slow blocks" below) one after another, decode, store the reading (5.7). If the
-   device has no identity yet, read its identification first.
+   device's identification is due, read it after the first block that was answered (5.4).
 3. Wait until `PollInterval` after the start of this round. If the round took longer, start the
    next one at once.
 
@@ -270,6 +274,9 @@ A device that keeps failing:
 - From then on it is tried once per `OfflineRetryInterval` instead of every round, so that a meter
   that is switched off costs the line one timeout every 30 seconds rather than every round.
 - The first answer makes it available again at once. One information message.
+- A device that fails because its **line** is down counts the same three rounds, but the line's
+  own warning speaks for all its devices, and when the line is back every device is asked at
+  once, whatever its retry interval says.
 
 Fast and slow blocks:
 

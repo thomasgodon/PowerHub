@@ -19,13 +19,23 @@ namespace PowerHub.Application.Polling;
 /// recorded for that meter and never ends the round. Rounds start one <c>PollInterval</c> apart;
 /// a round that took longer is followed by the next one at once.
 /// </para>
+/// <para>
+/// A meter that did not answer in <see cref="RoundsUntilUnavailable"/> rounds in a row is
+/// <b>unavailable</b>. From then on it is asked once per <c>OfflineRetryInterval</c> instead of
+/// every round, so that a meter that is switched off costs the line one timeout now and then
+/// instead of one per round. Its first answer makes it available again at once.
+/// </para>
 /// </summary>
 internal sealed class LinePoller
 {
+    /// <summary>How many rounds in a row a meter may stay silent before it is unavailable.</summary>
+    internal const int RoundsUntilUnavailable = 3;
+
     private static readonly TimeSpan FirstBackOff = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan LongestBackOff = TimeSpan.FromSeconds(30);
 
     private readonly LineInfo _line;
+    private readonly TimeSpan _offlineRetryInterval;
     private readonly ILineClient _client;
     private readonly MeterBoard _board;
     private readonly TimeProvider _time;
@@ -44,6 +54,7 @@ internal sealed class LinePoller
     public LinePoller(LineLayout line, ILineClient client, MeterBoard board, TimeProvider time, ILogger logger)
     {
         _line = line.Info;
+        _offlineRetryInterval = line.Options.OfflineRetryInterval;
         _client = client;
         _board = board;
         _time = time;
@@ -145,13 +156,19 @@ internal sealed class LinePoller
             if (lineProblem is not null)
             {
                 // The line is down: this meter fails too, without waiting for a timeout of its own.
-                RecordNoAnswer(meter, lineProblem);
+                RecordNoAnswer(meter, lineProblem, attemptStarted: null);
                 continue;
             }
 
+            if (!IsDue(meter))
+            {
+                continue;
+            }
+
+            var attemptStarted = _time.GetTimestamp();
             try
             {
-                var connectionProblem = await TakeTurnAsync(meter, cancellationToken).ConfigureAwait(false);
+                var connectionProblem = await TakeTurnAsync(meter, attemptStarted, cancellationToken).ConfigureAwait(false);
                 if (connectionProblem is null)
                 {
                     reached = true;
@@ -177,7 +194,7 @@ internal sealed class LinePoller
                         e, "{Meter} (line {Line}): reading failed unexpectedly", meter.Info.Key, _line.Name);
                 }
 
-                RecordNoAnswer(meter, $"error: {e.Message}");
+                RecordNoAnswer(meter, $"error: {e.Message}", attemptStarted);
             }
         }
 
@@ -185,96 +202,251 @@ internal sealed class LinePoller
     }
 
     /// <summary>
+    /// Whether a meter gets a turn this round: always, except an unavailable meter that was
+    /// asked less than an <c>OfflineRetryInterval</c> ago.
+    /// </summary>
+    private bool IsDue(PolledMeter meter)
+        => !meter.Unavailable
+           || meter.LastSilentAttempt is not { } last
+           || _time.GetElapsedTime(last) >= _offlineRetryInterval;
+
+    /// <summary>
     /// Reads one meter's blocks and stores the result.
     /// </summary>
     /// <returns><c>null</c>, or the problem when the connection to the line failed.</returns>
-    private async Task<string?> TakeTurnAsync(PolledMeter meter, CancellationToken cancellationToken)
+    private async Task<string?> TakeTurnAsync(PolledMeter meter, long attemptStarted, CancellationToken cancellationToken)
     {
-        var answered = false;
-        var turnEnded = false;
-        string? problem = null;
-        string? connectionProblem = null;
+        var turn = new Turn();
+        MeterIdentity? identity = null;
 
         foreach (var block in meter.Driver.Blocks)
         {
-            if (turnEnded)
+            if (turn.Ended)
             {
                 // Not asked for: what this block holds is not known this round.
                 meter.SetUnknown(block);
                 continue;
             }
 
-            var result = await _client.ReadAsync(meter.Info.UnitId, block, cancellationToken).ConfigureAwait(false);
+            await ReadBlockAsync(meter, block, turn, cancellationToken).ConfigureAwait(false);
 
-            switch (result.Status)
+            // The identification is read as soon as the meter has shown that it is there, and
+            // before its reading is stored: the outputs see who a meter is no later than its
+            // first values. Not before the first block: a meter that is absent must cost one
+            // timeout, and that block is the one that is needed every round anyway.
+            if (meter.NeedsIdentification && identity is null && turn.Answered && !turn.Ended)
             {
-                case BlockReadStatus.Success:
-                    foreach (var (quantity, value) in meter.Driver.Decode(block, result.Data.Span))
-                    {
-                        meter.Values[quantity] = value;
-                    }
-
-                    answered = true;
-                    BlockIsReadAgain(meter, block);
-                    break;
-
-                case BlockReadStatus.DeviceException:
-                    // An answer: the meter is there and refuses this block. The others are still read.
-                    meter.SetUnknown(block);
-                    answered = true;
-                    problem ??= $"{result.Problem} on block {block.Name}";
-                    BlockIsRefused(meter, block, result);
-                    break;
-
-                case BlockReadStatus.NoAnswer:
-                    // The first block without an answer ends the turn: a meter that is silent
-                    // must cost one timeout, not one per block.
-                    meter.SetUnknown(block);
-                    problem ??= answered ? $"{result.Problem} on block {block.Name}" : result.Problem;
-                    turnEnded = true;
-                    break;
-
-                case BlockReadStatus.ConnectionFailed:
-                    meter.SetUnknown(block);
-                    problem ??= result.Problem;
-                    connectionProblem = result.Problem ?? "connection failed";
-                    turnEnded = true;
-                    break;
-
-                default:
-                    throw new InvalidOperationException($"Unknown read status {result.Status}.");
+                identity = await IdentifyAsync(meter, turn, cancellationToken).ConfigureAwait(false);
             }
         }
 
-        if (answered)
+        if (turn.Answered)
         {
-            var now = _time.GetUtcNow();
-            var reading = new MeterReading(meter.Info.Key, now, meter.Values);
-            _board.Update(meter.Info.Key, state => state with
-            {
-                Reading = reading,
-                Available = true,
-                LastAnswered = now,
-                Problem = problem,
-            });
+            RecordAnswer(meter, identity, turn.Problem);
         }
         else
         {
-            RecordNoAnswer(meter, problem ?? "no answer");
+            RecordNoAnswer(
+                meter,
+                turn.Problem ?? "no answer",
+                turn.ConnectionProblem is null ? attemptStarted : null);
         }
 
-        return connectionProblem;
+        return turn.ConnectionProblem;
     }
 
-    /// <summary>A round in which the meter did not answer at all. Its last reading stays on the board.</summary>
-    private void RecordNoAnswer(PolledMeter meter, string problem)
+    private async Task ReadBlockAsync(PolledMeter meter, RegisterBlock block, Turn turn, CancellationToken cancellationToken)
+    {
+        var result = await _client.ReadAsync(meter.Info.UnitId, block, cancellationToken).ConfigureAwait(false);
+
+        switch (result.Status)
+        {
+            case BlockReadStatus.Success:
+                foreach (var (quantity, value) in meter.Driver.Decode(block, result.Data.Span))
+                {
+                    meter.Values[quantity] = value;
+                }
+
+                turn.Answered = true;
+                BlockIsReadAgain(meter, block);
+                break;
+
+            case BlockReadStatus.DeviceException:
+                // An answer: the meter is there and refuses this block. The others are still read.
+                meter.SetUnknown(block);
+                turn.Answered = true;
+                turn.Problem ??= $"{result.Problem} on block {block.Name}";
+                BlockIsRefused(meter, block, result);
+                break;
+
+            case BlockReadStatus.NoAnswer:
+                // The first block without an answer ends the turn: a meter that is silent must
+                // cost one timeout, not one per block.
+                meter.SetUnknown(block);
+                turn.Problem ??= turn.Answered ? $"{result.Problem} on block {block.Name}" : result.Problem;
+                turn.Ended = true;
+                break;
+
+            case BlockReadStatus.ConnectionFailed:
+                meter.SetUnknown(block);
+                turn.Problem ??= result.Problem;
+                turn.ConnectionProblem = result.Problem ?? "connection failed";
+                turn.Ended = true;
+                break;
+
+            default:
+                throw new InvalidOperationException($"Unknown read status {result.Status}.");
+        }
+    }
+
+    /// <summary>
+    /// Reads the meter's identification, once per appearance. Whatever cannot be read stays
+    /// unknown: a meter works without an identity, and the read is not repeated every round
+    /// (a meter that ignores it would cost a timeout each time).
+    /// </summary>
+    private async Task<MeterIdentity> IdentifyAsync(PolledMeter meter, Turn turn, CancellationToken cancellationToken)
+    {
+        meter.NeedsIdentification = false;
+
+        var blocks = new Dictionary<RegisterBlock, ReadOnlyMemory<byte>>();
+        foreach (var block in meter.Driver.IdentificationBlocks)
+        {
+            var result = await _client.ReadAsync(meter.Info.UnitId, block, cancellationToken).ConfigureAwait(false);
+
+            if (result.Status == BlockReadStatus.Success)
+            {
+                blocks[block] = result.Data;
+            }
+            else if (result.Status == BlockReadStatus.ConnectionFailed)
+            {
+                turn.Problem ??= result.Problem;
+                turn.ConnectionProblem = result.Problem ?? "connection failed";
+                turn.Ended = true;
+                meter.NeedsIdentification = true; // not this meter's doing: ask again next time
+                break;
+            }
+            else if (result.Status == BlockReadStatus.NoAnswer)
+            {
+                // The meter answers its measurements but not this: no point in waiting for the rest.
+                _logger.LogDebug(
+                    "{Meter} (line {Line}): no answer to the identification ({Block})", meter.Info.Key, _line.Name, block.Name);
+                break;
+            }
+            else
+            {
+                _logger.LogDebug(
+                    "{Meter} (line {Line}): identification block {Block}: {Problem}",
+                    meter.Info.Key, _line.Name, block.Name, result.Problem);
+            }
+        }
+
+        var identity = meter.Driver.DecodeIdentity(blocks);
+        CheckModelCode(meter, identity);
+        return identity;
+    }
+
+    private void CheckModelCode(PolledMeter meter, MeterIdentity identity)
+    {
+        var expected = meter.Driver.ExpectedModelCode;
+        if (expected is null || identity.ModelCode is null
+            || string.Equals(expected, identity.ModelCode, StringComparison.OrdinalIgnoreCase))
+        {
+            meter.WarnedModelCode = null;
+            return;
+        }
+
+        // Once per meter and code, not every time the meter comes back.
+        if (meter.WarnedModelCode != identity.ModelCode)
+        {
+            meter.WarnedModelCode = identity.ModelCode;
+            _logger.LogWarning(
+                "{Meter} (line {Line}, unit id {UnitId}) reports model code {Actual}, but a {Type} reports {Expected}. " +
+                "Is the right Type configured for this device? It is still read as configured",
+                meter.Info.Key, _line.Name, meter.Info.UnitId, identity.ModelCode, meter.Info.Type, expected);
+        }
+    }
+
+    /// <summary>A turn in which the meter answered at least one block.</summary>
+    private void RecordAnswer(PolledMeter meter, MeterIdentity? identity, string? problem)
+    {
+        var first = !meter.EverAnswered;
+        var cameBack = meter.Unavailable;
+
+        meter.EverAnswered = true;
+        meter.SilentRounds = 0;
+        meter.Unavailable = false;
+        meter.LastSilentAttempt = null;
+
+        var now = _time.GetUtcNow();
+        var reading = new MeterReading(meter.Info.Key, now, meter.Values);
+        var state = _board.Update(meter.Info.Key, state => state with
+        {
+            Identity = identity ?? state.Identity,
+            Reading = reading,
+            Available = true,
+            LastAnswered = now,
+            Problem = problem,
+        });
+
+        if (first)
+        {
+            _logger.LogInformation(
+                "{Meter} (line {Line}, unit id {UnitId}) answers: {Manufacturer} {Model}, serial number {SerialNumber}, firmware {Firmware}",
+                meter.Info.Key, _line.Name, meter.Info.UnitId, meter.Info.Manufacturer, meter.Info.Model,
+                state.Identity.SerialNumber ?? "unknown", state.Identity.FirmwareVersion ?? "unknown");
+        }
+        else if (cameBack && meter.UnavailableLogged)
+        {
+            _logger.LogInformation(
+                "{Meter} (line {Line}, unit id {UnitId}) answers again", meter.Info.Key, _line.Name, meter.Info.UnitId);
+        }
+
+        meter.UnavailableLogged = false;
+    }
+
+    /// <summary>
+    /// A round in which the meter did not answer at all. Its last reading stays on the board.
+    /// </summary>
+    /// <param name="meter">The meter.</param>
+    /// <param name="problem">Why.</param>
+    /// <param name="attemptStarted">
+    /// When the meter was asked; <c>null</c> when it was not the meter that failed but the line.
+    /// </param>
+    private void RecordNoAnswer(PolledMeter meter, string problem, long? attemptStarted)
     {
         foreach (var block in meter.Driver.Blocks)
         {
             meter.SetUnknown(block);
         }
 
-        _board.Update(meter.Info.Key, state => state with { Available = false, Problem = problem });
+        meter.SilentRounds++;
+        if (meter.SilentRounds >= RoundsUntilUnavailable && !meter.Unavailable)
+        {
+            meter.Unavailable = true;
+
+            // The meter may be another one when it is back.
+            meter.NeedsIdentification = meter.Driver.IdentificationBlocks.Count > 0;
+        }
+
+        // After a line failure the meter is asked as soon as the line is back, whatever its own
+        // retry interval says.
+        meter.LastSilentAttempt = attemptStarted;
+
+        if (meter.Unavailable && !meter.UnavailableLogged && attemptStarted is not null)
+        {
+            // Not while the line is down: then the line's own warning says it for all its meters.
+            meter.UnavailableLogged = true;
+            _logger.LogWarning(
+                "{Meter} (line {Line}, unit id {UnitId}) does not answer ({Problem}). It is unavailable and is tried again every {Retry} s",
+                meter.Info.Key, _line.Name, meter.Info.UnitId, problem, Seconds(_offlineRetryInterval));
+        }
+
+        var unavailable = meter.Unavailable;
+        _board.Update(meter.Info.Key, state => state with
+        {
+            Available = state.Available && !unavailable,
+            Problem = problem,
+        });
     }
 
     private void BlockIsRefused(PolledMeter meter, RegisterBlock block, BlockReadResult result)
@@ -328,7 +500,9 @@ internal sealed class LinePoller
             Problem = _connected == false ? lineProblem ?? state.Problem : null,
         });
 
-        if (lineProblem is null && reached)
+        // Every round on a working line counts, also one in which no meter was due: otherwise
+        // the rare rounds that wait for an unavailable meter would be all the monitor sees.
+        if (lineProblem is null)
         {
             ReportOverruns(duration);
         }
@@ -356,6 +530,21 @@ internal sealed class LinePoller
     private static string Seconds(TimeSpan duration)
         => duration.TotalSeconds.ToString("0.##", CultureInfo.InvariantCulture);
 
+    /// <summary>What happened so far in one meter's turn.</summary>
+    private sealed class Turn
+    {
+        /// <summary>The meter answered at least one request, with registers or with an exception.</summary>
+        public bool Answered { get; set; }
+
+        /// <summary>No further request is sent to the meter this round.</summary>
+        public bool Ended { get; set; }
+
+        public string? Problem { get; set; }
+
+        /// <summary>Set when the connection to the line failed.</summary>
+        public string? ConnectionProblem { get; set; }
+    }
+
     /// <summary>What the loop remembers about a meter between rounds.</summary>
     private sealed class PolledMeter(MeterLayout layout)
     {
@@ -371,6 +560,29 @@ internal sealed class LinePoller
         public HashSet<string> RefusedBlocks { get; } = [];
 
         public string? LoggedError { get; set; }
+
+        public bool EverAnswered { get; set; }
+
+        /// <summary>How many rounds in a row the meter did not answer.</summary>
+        public int SilentRounds { get; set; }
+
+        /// <summary>Silent for <see cref="RoundsUntilUnavailable"/> rounds or more.</summary>
+        public bool Unavailable { get; set; }
+
+        /// <summary>Whether the user was told that the meter is unavailable.</summary>
+        public bool UnavailableLogged { get; set; }
+
+        /// <summary>
+        /// When the meter was last asked without answering; <c>null</c> when it answered, or
+        /// when it was the line that failed.
+        /// </summary>
+        public long? LastSilentAttempt { get; set; }
+
+        /// <summary>The identification is to be read in the meter's next answered turn.</summary>
+        public bool NeedsIdentification { get; set; } = layout.Driver.IdentificationBlocks.Count > 0;
+
+        /// <summary>The unexpected model code the user was told about.</summary>
+        public string? WarnedModelCode { get; set; }
 
         public void SetUnknown(RegisterBlock block)
         {

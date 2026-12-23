@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A .NET 10 service that reads **energy meters over Modbus TCP** (meters on an RS485 line behind an RS485-to-Ethernet gateway) and publishes their values on **MQTT with Home Assistant discovery**, with a **read-only web dashboard**. It runs as a long-lived container; the image is built for `linux/amd64` and `linux/arm64`.
 
-The project is built in the steps specified in `docs/epics/` (start with `docs/epics/README.md`: the four epics, their order and the rules for every story). **Built so far: epic 1** (the solution, the image, the workflow) **and epic 2, stories 1 to 5** (configuration of lines and devices with validation, the reading model, the driver abstraction and the SDM120M driver, the Modbus TCP line client, polling and the meter board). **Not built yet:** the availability rules, identification and fast/slow blocks (epic 2, stories 6 and 7), MQTT (epic 3), the dashboard (epic 4). When a story is built, update this file in the same change and describe what the code does.
+The project is built in the steps specified in `docs/epics/` (start with `docs/epics/README.md`: the four epics, their order and the rules for every story). **Built so far: epic 1** (the solution, the image, the workflow) **and epic 2, stories 1 to 6** (configuration of lines and devices with validation, the reading model, the driver abstraction and the SDM120M driver, the Modbus TCP line client, polling and the meter board, availability and identification). **Not built yet:** fast and slow blocks (epic 2, story 7; today every block is read every round), MQTT (epic 3), the dashboard (epic 4). When a story is built, update this file in the same change and describe what the code does.
 
 ## Rules that always apply
 
@@ -91,6 +91,8 @@ Data flow: **options → `HubLayout` → one `LinePoller` per line → `MeterBoa
   - the first block without an answer ends that meter's turn (one timeout, not one per block); blocks not read are unknown;
   - an exception response is an answer: that block's quantities are unknown, the other blocks are read, logged once per meter and block until it goes away;
   - a meter that did not answer at all keeps its last reading on the board and gets a `Problem`;
+  - **availability** (`AvailabilityTests`): after `RoundsUntilUnavailable` (3) rounds in a row without an answer a meter is unavailable and is asked once per `OfflineRetryInterval`; its first answer makes it available at once. A failure caused by the line counts too, but is not logged per meter (the line's warning covers it), and when the line is back every meter is asked at once;
+  - **identification** (`IdentificationTests`): read once per appearance (first contact, and again after being unavailable), right after the meter's first answered block and stored in the same board update as that turn's reading. Not before the first block: an absent meter must cost one timeout. What cannot be read stays unknown and is not retried every round; a model code other than the driver's `ExpectedModelCode` is warned about once;
   - `ConnectionFailed` ends the round for the line: the remaining meters fail without being asked;
   - an unexpected exception in a meter's turn is recorded for that meter and logged once; it never ends the round, and nothing ends the loop;
   - the next round starts one `PollInterval` after the start of this one, or at once when the round took longer; while the line is down, attempts are spaced by `BackOff` (1, 2, 4, 8, 16, 30 s) when that is longer;

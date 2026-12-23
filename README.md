@@ -161,6 +161,14 @@ serial settings.
   is switched off does not slow down another line.
 - **A meter that does not answer costs one `ResponseTimeout`** in that round and no more; the
   other meters are read as usual.
+- **After three rounds without an answer a meter is unavailable.** From then on it is asked once
+  per `OfflineRetryInterval` instead of every round, so a meter that is switched off costs the
+  line one timeout every 30 seconds, not one per second. Its first answer makes it available
+  again at once. The log says once that it went and once that it is back.
+- **A meter says who it is** when it is first reached and again when it comes back: serial
+  number, model code and software version, as far as its type offers them. A meter that does not
+  answer that question is read all the same. If the model code is not the one its `Type`
+  reports, the hub warns once: the wrong type may be configured.
 - **A gateway that cannot be reached is retried for ever**, after 1, 2, 4, 8, 16 and then every
   30 seconds. The log says once that the line is down and once that it is back.
 
@@ -178,6 +186,21 @@ Line line1: a round over its 4 device(s) takes about 3.4 s, longer than the poll
 
 What helps, most effective first: raise the baud rate of the line (on every meter and on the
 gateway's serial side), spread the meters over two gateways, or accept a longer interval.
+
+### When a meter is unavailable
+
+| What you see | Likely cause |
+|---|---|
+| The line has no connection: "connection refused" | wrong port, or the gateway is not set up as a TCP server |
+| The line has no connection: "connection timed out", "host unreachable", "host name not found" | wrong `Host`, or the gateway is off or on another network |
+| The line connects, **no** meter answers | the gateway is in transparent mode instead of Modbus TCP to RTU; or its serial settings (baud rate, parity, stop bits) are not the meters'; or the RS485 wiring |
+| One meter does not answer, others do | that meter: wrong `UnitId`, no power, or its A and B wires swapped |
+| A meter answers, but a block is "answered with exception 2" | this meter does not know some of the registers its type reads; its other values are still published |
+| A warning about the model code | another meter type sits at that address than the `Type` in the configuration |
+| Values that never change, from a meter that is off | the gateway answers from its own memory ("storage" mode); switch that off |
+
+Two masters on one line (a second hub, a configuration tool that is still polling) make every
+round slower and, in transparent mode, corrupt each other's requests.
 
 ## Build from source
 

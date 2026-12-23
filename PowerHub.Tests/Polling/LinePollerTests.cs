@@ -21,8 +21,16 @@ public class LinePollerTests
         var rig = PollingRig.WithMeters(2);
 
         await rig.Round();
+        await rig.Round();
 
-        Assert.Equal(["1:A", "1:B", "1:C", "1:D", "2:A", "2:B", "2:C", "2:D"], rig.Client.Trace);
+        // The first round also reads each meter's identification; the second is the plain one.
+        Assert.Equal(
+            [
+                "1:A", "1:serial number", "1:model code", "1:B", "1:C", "1:D",
+                "2:A", "2:serial number", "2:model code", "2:B", "2:C", "2:D",
+                "1:A", "1:B", "1:C", "1:D", "2:A", "2:B", "2:C", "2:D",
+            ],
+            rig.Client.Trace);
         Assert.False(rig.Client.Overlapped);
     }
 
@@ -44,8 +52,8 @@ public class LinePollerTests
         Assert.Equal(1234d, reading[MeterQuantity.ImportActiveEnergy]);
         Assert.Equal(50d, reading[MeterQuantity.Frequency]);
 
-        // Four answers of 50 ms each on the fake clock.
-        Assert.Equal(PollingRig.Start.AddMilliseconds(200), reading.Timestamp);
+        // Six answers of 50 ms each on the fake clock: four blocks and the identification.
+        Assert.Equal(PollingRig.Start.AddMilliseconds(300), reading.Timestamp);
         Assert.Equal(reading.Timestamp, meter.LastAnswered);
         Assert.True(meter.Available);
         Assert.Null(meter.Problem);
@@ -74,12 +82,25 @@ public class LinePollerTests
     public async Task A_meter_whose_first_block_gets_no_answer_costs_one_timeout_not_four()
     {
         var rig = PollingRig.WithMeters(2);
+        await rig.Round();
+        rig.Client.ClearRequests();
         rig.Client.Silent(1);
 
         await rig.Round();
 
         Assert.Equal(["1:A", "2:A", "2:B", "2:C", "2:D"], rig.Client.Trace);
         Assert.Equal(TimeSpan.FromMilliseconds(1000 + (4 * 50)), rig.Line.LastRoundDuration);
+        Assert.Equal("no answer", rig.Meter(1).Problem);
+        Assert.NotNull(rig.Meter(2).Reading);
+    }
+
+    [Fact]
+    public async Task A_meter_that_was_never_there_has_no_reading()
+    {
+        var rig = PollingRig.WithMeters(2);
+        rig.Client.Silent(1);
+
+        await rig.Round();
 
         Assert.False(rig.Meter(1).Available);
         Assert.Equal("no answer", rig.Meter(1).Problem);
@@ -112,7 +133,7 @@ public class LinePollerTests
 
         await rig.Round();
 
-        Assert.Equal(["1:A", "1:B"], rig.Client.Trace);
+        Assert.Equal(["1:A", "1:serial number", "1:model code", "1:B"], rig.Client.Trace);
 
         var meter = rig.Meter(1);
         Assert.True(meter.Available); // it answered block A
@@ -135,7 +156,7 @@ public class LinePollerTests
 
         await rig.Round();
 
-        Assert.Equal(["1:A", "1:B", "1:C", "1:D"], rig.Client.Trace);
+        Assert.Equal(["1:A", "1:B", "1:C", "1:D"], rig.Client.Trace.Where(request => request.Length == 3));
 
         var meter = rig.Meter(1);
         Assert.True(meter.Available);
@@ -191,6 +212,7 @@ public class LinePollerTests
         Assert.Equal(2, rig.Log.Errors.Length);
 
         rig.Driver.Defect = null;
+        rig.Time.Advance(TimeSpan.FromSeconds(30)); // after three failed rounds a meter is tried less often
         await rig.Round();
         Assert.True(rig.Meter(1).Available);
         Assert.Null(rig.Meter(1).Problem);
@@ -249,6 +271,8 @@ public class LinePollerTests
     public async Task A_connection_that_breaks_in_the_middle_of_a_round_fails_the_meters_after_it()
     {
         var rig = PollingRig.WithMeters(3);
+        await rig.Round();
+        rig.Client.ClearRequests();
         rig.Client.Unit(2, _ => BlockReadResult.ConnectionFailed("connection reset"));
 
         await rig.Round();
@@ -270,7 +294,7 @@ public class LinePollerTests
 
         Assert.True(rig.Line.Connected);
         Assert.Null(rig.Line.Problem);
-        Assert.Empty(rig.Log.Warnings);
+        Assert.DoesNotContain(rig.Log.Warnings, warning => warning.Contains("no connection"));
     }
 
     // --- when the next round starts ---
@@ -431,7 +455,7 @@ public class LinePollerTests
         Assert.All(rig.Observer.MeterChanges, state => Assert.NotNull(state.Reading));
         var line = Assert.Single(rig.Observer.LineChanges);
         Assert.True(line.Connected);
-        Assert.Equal(TimeSpan.FromMilliseconds(400), line.LastRoundDuration);
+        Assert.Equal(TimeSpan.FromMilliseconds(600), line.LastRoundDuration); // 2 meters × 6 requests × 50 ms
     }
 
     [Fact]
@@ -458,7 +482,7 @@ public class LinePollerTests
         await rig.Rounds(3);
 
         Assert.Equal(6, second.MeterChanges.Count);
-        Assert.Equal(8 * 3, rig.Client.Requests.Count);
+        Assert.Equal(2 * 3, rig.Client.Requests.Count(request => request.Block == BlockD));
         Assert.NotNull(rig.Meter(2).Reading);
         Assert.Single(rig.BoardLog.Errors); // once, not once per change
     }
