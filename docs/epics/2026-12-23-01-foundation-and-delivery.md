@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-23 |
-| Status | stories 1, 2 and 4 built; story 3 written, to be verified with the first push to `main` and the first release |
+| Status | built; story 3 verified by the first push to `main` (`:unstable`) and by release 1.0.0 (`:latest`, reporting `1.0.0`) |
 | Needs | nothing |
 
 ## 1. Why
