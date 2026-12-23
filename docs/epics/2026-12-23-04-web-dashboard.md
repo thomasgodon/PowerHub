@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-23 |
-| Status | stories 1 and 2 built; stories 3 and 4 proposed |
+| Status | stories 1 to 3 built; story 4 proposed |
 | Needs | epic 2. Shows the MQTT status of epic 3 when that exists. |
 
 ## 1. Why
@@ -95,8 +95,8 @@ One JSON document describes the whole hub. Property names in camelCase.
           "serialNumber": "<serial>",
           "firmware": "<version>",
           "values": [
-            { "key": "active_power", "name": "Power", "unit": "W", "value": 412, "primary": true },
-            { "key": "voltage", "name": "Voltage", "unit": "V", "value": 230.2, "primary": true }
+            { "key": "voltage", "name": "Voltage", "unit": "V", "value": 230.2, "decimals": 1, "primary": true },
+            { "key": "active_power", "name": "Power", "unit": "W", "value": 412, "decimals": 0, "primary": true }
           ]
         }
       ]
@@ -112,6 +112,8 @@ One JSON document describes the whole hub. Property names in camelCase.
   Assistant show the same number for the same thing.
 - `primary` marks the handful of values shown large on a device's card; the rest are in its
   detail list.
+- `decimals` is the number of decimals the value is rounded to. The page shows that many, so
+  that 230.0 V does not become "230" and a column of numbers does not jump about.
 - A snapshot is the whole state, not a change. A client that missed one has lost nothing.
 - Durations are seconds as numbers; moments are UTC in ISO 8601.
 
@@ -169,6 +171,13 @@ Behaviour:
   state has a word).
 - All text from the hub is inserted as text, never as markup: device names come from a
   configuration file a user wrote.
+- The page's structure is built once per layout (the set of lines, devices and values) and
+  after that only its texts are changed: an opened detail list stays open and a selection stays
+  selected while values arrive several times a second.
+- Besides the stream's own error event the page watches for silence: the hub sends a snapshot
+  at least every five seconds, so twelve seconds without one means the connection is dead even
+  if the browser has not noticed (a proxy that buffers, a phone back from sleep). It then marks
+  everything as stale and connects again.
 
 ### 4.6 Hosting
 
@@ -262,6 +271,16 @@ the disabled case registers no endpoints.
 host. The behaviour is checked by hand against a hub connected to a Modbus TCP simulator on the
 developer's machine (as in epic 2, story 4), in a desktop and a phone-sized window, in both
 themes.
+
+**As built.** `DashboardPageTests` holds what can be said without a browser: no reference to
+another host, nothing loaded but the page itself, one `EventSource` on a relative address, no
+way of inserting markup, a word for every status. The check by hand was done in Chrome against
+the hub's image and a scripted stand-in for a gateway (two lines; meters that answer, one that
+stops answering, one that never answers, a line whose host does not exist): live updates, both
+themes and the remembered choice, a device name with markup in it shown literally, the
+unavailable card with its last values, the stale marking when the hub stops and the recovery
+when it starts again, the explanation without lines, a round that does not fit. The 360 pixel
+width was checked by narrowing the page inside a desktop window, not on a phone.
 
 ### Story 4: documentation
 

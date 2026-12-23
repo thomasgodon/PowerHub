@@ -70,5 +70,6 @@ internal sealed record DeviceSnapshot(
 /// <param name="Name">The quantity's name.</param>
 /// <param name="Unit">Null for a quantity without one.</param>
 /// <param name="Value">Rounded as MQTT rounds it; null when the hub does not know it. Never 0 for unknown.</param>
+/// <param name="Decimals">How many decimals the page shows it with: the ones it is rounded to.</param>
 /// <param name="Primary">Shown large on the device's card; the others are in its detail list.</param>
-internal sealed record ValueSnapshot(string Key, string Name, string? Unit, double? Value, bool Primary);
+internal sealed record ValueSnapshot(string Key, string Name, string? Unit, double? Value, int Decimals, bool Primary);

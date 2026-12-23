@@ -6,7 +6,7 @@ but the gateway's address, the meters' Modbus addresses and a broker.
 
 > **Status: under construction.** The project is being built in the steps described in
 > [`docs/epics/`](docs/epics/README.md). This version reads the configured meters and publishes
-> their values on MQTT with Home Assistant discovery, and serves a first, plain version of its dashboard. Until
+> their values on MQTT with Home Assistant discovery, and shows them on its own dashboard. Until
 > the first release there is no `latest` image; `unstable` is built from `main`.
 
 ## Supported meters
@@ -154,7 +154,7 @@ Section `MqttOptions`: see [Home Assistant over MQTT](#home-assistant-over-mqtt)
 
 ### Dashboard
 
-Section `DashboardOptions`. The hub serves a read-only page at `http://<host>:8080` (in this version still a plain one).
+Section `DashboardOptions`. The hub serves a read-only page at `http://<host>:8080`: every line and meter, live.
 
 | Setting | Default | Meaning |
 |---|---|---|

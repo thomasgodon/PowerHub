@@ -77,11 +77,11 @@ public class HubSnapshotBuilderTests
 
         Assert.True(device.Available);
         Assert.Equal(DashboardRig.Start.AddSeconds(3), device.LastAnswered);
-        Assert.Equal(new ValueSnapshot("voltage", "Voltage", "V", 230.2, Primary: true), values["voltage"]);
-        Assert.Equal(new ValueSnapshot("current", "Current", "A", 1.87, Primary: true), values["current"]);
-        Assert.Equal(new ValueSnapshot("active_power", "Power", "W", 412, Primary: true), values["active_power"]);
-        Assert.Equal(new ValueSnapshot("power_factor", "Power factor", null, 0.957, Primary: false), values["power_factor"]);
-        Assert.Equal(new ValueSnapshot("import_active_energy", "Energy import", "kWh", 1284.337, Primary: true), values["import_active_energy"]);
+        Assert.Equal(new ValueSnapshot("voltage", "Voltage", "V", 230.2, Decimals: 1, Primary: true), values["voltage"]);
+        Assert.Equal(new ValueSnapshot("current", "Current", "A", 1.87, Decimals: 2, Primary: true), values["current"]);
+        Assert.Equal(new ValueSnapshot("active_power", "Power", "W", 412, Decimals: 0, Primary: true), values["active_power"]);
+        Assert.Equal(new ValueSnapshot("power_factor", "Power factor", null, 0.957, Decimals: 3, Primary: false), values["power_factor"]);
+        Assert.Equal(new ValueSnapshot("import_active_energy", "Energy import", "kWh", 1284.337, Decimals: 3, Primary: true), values["import_active_energy"]);
     }
 
     [Fact]

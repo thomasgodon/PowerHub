@@ -23,8 +23,8 @@ public class HubSnapshotJsonTests
     {
         var snapshot = Snapshot(Device(
             "Meter 1",
-            new ValueSnapshot("voltage", "Voltage", "V", 230.2, Primary: true),
-            new ValueSnapshot("power_factor", "Power factor", null, null, Primary: false)));
+            new ValueSnapshot("voltage", "Voltage", "V", 230.2, Decimals: 1, Primary: true),
+            new ValueSnapshot("power_factor", "Power factor", null, null, Decimals: 3, Primary: false)));
 
         // One line in the document; broken here only to be readable.
         const string expected = """
@@ -35,8 +35,8 @@ public class HubSnapshotJsonTests
             "devices":[{"key":"meter1","name":"Meter 1","type":"SDM120M","manufacturer":"Eastron","model":"SDM120M",
             "unitId":1,"available":true,"lastAnswered":"2026-12-23T10:15:29.000Z","problem":null,
             "serialNumber":"12345678","firmware":"010A",
-            "values":[{"key":"voltage","name":"Voltage","unit":"V","value":230.2,"primary":true},
-            {"key":"power_factor","name":"Power factor","unit":null,"value":null,"primary":false}]}]}]}
+            "values":[{"key":"voltage","name":"Voltage","unit":"V","value":230.2,"decimals":1,"primary":true},
+            {"key":"power_factor","name":"Power factor","unit":null,"value":null,"decimals":3,"primary":false}]}]}]}
             """;
 
         Assert.Equal(expected.ReplaceLineEndings(string.Empty), HubSnapshotJson.Serialize(snapshot));
@@ -78,7 +78,7 @@ public class HubSnapshotJsonTests
     [InlineData(double.PositiveInfinity)]
     public void A_number_that_is_none_is_null_and_the_document_stays_valid(double value)
     {
-        var snapshot = Snapshot(Device("Meter 1", new ValueSnapshot("voltage", "Voltage", "V", value, Primary: true)));
+        var snapshot = Snapshot(Device("Meter 1", new ValueSnapshot("voltage", "Voltage", "V", value, Decimals: 1, Primary: true)));
 
         using var document = JsonDocument.Parse(HubSnapshotJson.Serialize(snapshot));
 

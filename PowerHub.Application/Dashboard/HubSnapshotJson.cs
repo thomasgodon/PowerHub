@@ -96,6 +96,7 @@ internal static class HubSnapshotJson
             writer.WriteString("name", value.Name);
             writer.WriteString("unit", value.Unit);
             WriteNumberOrNull(writer, "value", value.Value);
+            writer.WriteNumber("decimals", value.Decimals);
             writer.WriteBoolean("primary", value.Primary);
             writer.WriteEndObject();
         }

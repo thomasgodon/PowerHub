@@ -1,26 +1,679 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PowerHub</title>
-<style>
-  body { font-family: system-ui, sans-serif; margin: 1.5rem; }
-  pre { white-space: pre-wrap; word-break: break-word; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <title>PowerHub</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a0e14'/%3E%3Cpath d='M18 3 L8 18 h6 l-2 11 12-16 h-7 z' fill='%233ecf8e'/%3E%3C/svg%3E">
+  <style>
+    /*
+      One file, nothing from another host: no font, no script, no style sheet, no image.
+      The page must work on a network without internet access.
+    */
+
+    /* ---- dark palette (also the default when the system says nothing) ---- */
+    :root {
+      --bg: #0a0e14;
+      --bg-elev: #121821;
+      --bg-card: #161d28;
+      --border: #232c3a;
+      --row-line: rgba(255,255,255,.06);
+      --text: #e6edf3;
+      --text-dim: #9aa6b6;
+      --text-faint: #7d8898;
+      --accent: #3ecf8e;
+      --accent-2: #4aa3ff;
+      --warn: #f5b942;
+      --ok: #3ecf8e;
+      --off: #7d8898;
+      --bad: #ff6b68;
+      --badge-bg: #1d2737;
+      --radius: 16px;
+      --shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 8px 24px rgba(0,0,0,.35);
+      --glow-a: rgba(62,207,142,.08);
+      --glow-b: rgba(74,163,255,.07);
+      color-scheme: dark;
+    }
+
+    /* ---- light palette: the system's choice, until the user picks one ---- */
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme]) {
+        --bg: #f4f6fa;
+        --bg-elev: #ffffff;
+        --bg-card: #ffffff;
+        --border: #dce2ec;
+        --row-line: rgba(15,23,42,.07);
+        --text: #0f1b2d;
+        --text-dim: #4d596b;
+        --text-faint: #667184;
+        --accent: #0f7f54;
+        --accent-2: #1d4ed8;
+        --warn: #8a5d00;
+        --ok: #0f7f54;
+        --off: #667184;
+        --bad: #c41d1d;
+        --badge-bg: #eef2f8;
+        --shadow: 0 1px 2px rgba(15,23,42,.04), 0 8px 24px rgba(15,23,42,.08);
+        --glow-a: rgba(21,160,106,.07);
+        --glow-b: rgba(37,99,235,.06);
+        color-scheme: light;
+      }
+    }
+    :root[data-theme="light"] {
+      --bg: #f4f6fa;
+      --bg-elev: #ffffff;
+      --bg-card: #ffffff;
+      --border: #dce2ec;
+      --row-line: rgba(15,23,42,.07);
+      --text: #0f1b2d;
+      --text-dim: #4d596b;
+      --text-faint: #667184;
+      --accent: #0f7f54;
+      --accent-2: #1d4ed8;
+      --warn: #8a5d00;
+      --ok: #0f7f54;
+      --off: #667184;
+      --bad: #c41d1d;
+      --badge-bg: #eef2f8;
+      --shadow: 0 1px 2px rgba(15,23,42,.04), 0 8px 24px rgba(15,23,42,.08);
+      --glow-a: rgba(21,160,106,.07);
+      --glow-b: rgba(37,99,235,.06);
+      color-scheme: light;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      background:
+        radial-gradient(1200px 600px at 80% -10%, var(--glow-b), transparent 60%),
+        radial-gradient(900px 500px at -10% 110%, var(--glow-a), transparent 55%),
+        var(--bg);
+      background-attachment: fixed;
+      color: var(--text);
+      font: 15px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+      padding: clamp(12px, 3vw, 32px);
+    }
+
+    .wrap { max-width: 1180px; margin: 0 auto; }
+
+    /* ---- header ---- */
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px;
+      margin-bottom: clamp(16px, 3vw, 26px);
+    }
+    .brand { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-right: auto; }
+    .brand h1 { font-size: clamp(20px, 3.5vw, 26px); font-weight: 650; letter-spacing: -.02em; margin: 0; }
+    .brand .sub { color: var(--text-faint); font-size: 13px; }
+
+    .pills { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      background: var(--bg-elev); border: 1px solid var(--border);
+      border-radius: 999px; padding: 6px 11px; font-size: 12.5px; color: var(--text-dim);
+    }
+    .pill .label { color: var(--text); font-weight: 600; }
+    .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
+    .dot.ok   { background: var(--ok);   box-shadow: 0 0 8px 0 color-mix(in srgb, var(--ok) 70%, transparent); }
+    .dot.bad  { background: var(--bad);  box-shadow: 0 0 8px 0 color-mix(in srgb, var(--bad) 70%, transparent); }
+    .dot.wait { background: var(--warn); box-shadow: 0 0 8px 0 color-mix(in srgb, var(--warn) 70%, transparent); }
+    .outputs { display: contents; }
+
+    .theme-toggle {
+      display: inline-flex; align-items: center; gap: 6px;
+      height: 32px; border-radius: 999px; cursor: pointer; padding: 0 12px;
+      background: var(--bg-elev); border: 1px solid var(--border); color: var(--text);
+      font: inherit; font-size: 12.5px;
+    }
+    .theme-toggle:hover { border-color: var(--accent); }
+    .theme-toggle:focus-visible, summary:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+
+    /* ---- the stream's own state ---- */
+    .banner {
+      display: none; margin-bottom: 16px; padding: 11px 14px; border-radius: 12px;
+      background: color-mix(in srgb, var(--bad) 14%, var(--bg-elev));
+      border: 1px solid color-mix(in srgb, var(--bad) 50%, transparent);
+      color: var(--text); font-size: 14px;
+    }
+    .banner strong { color: var(--bad); }
+    body.stale .banner { display: block; }
+    /* Old numbers must not look live. */
+    body.stale main { opacity: .5; filter: saturate(.35); }
+
+    /* ---- a line ---- */
+    .line { margin-bottom: clamp(18px, 3vw, 30px); }
+    .line-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 2px 12px; }
+    .line-head h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; overflow-wrap: anywhere; }
+    .line-head .endpoint { color: var(--text-faint); font-size: 13px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+    .line-head .round { margin-left: auto; color: var(--text-dim); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+    .line-head .round.slow { color: var(--warn); font-weight: 600; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+      font-size: 12px; font-weight: 650; background: var(--badge-bg); border: 1px solid var(--border); color: var(--text-dim);
+      max-width: 100%;
+    }
+    .badge.ok   { color: var(--ok);   border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); }
+    .badge.bad  { color: var(--bad);  border-color: color-mix(in srgb, var(--bad) 45%, var(--border)); }
+    .badge.wait { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+
+    .note { margin: -4px 2px 12px; font-size: 13px; color: var(--text-dim); overflow-wrap: anywhere; }
+    .note.bad { color: var(--bad); }
+
+    /* ---- a device ---- */
+    .cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); align-items: start; }
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow);
+      min-width: 0;
+    }
+    .card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+    .card-head h3 { margin: 0 auto 0 0; font-size: 16px; font-weight: 650; letter-spacing: -.01em; overflow-wrap: anywhere; min-width: 0; }
+    .meta { margin: 4px 0 0; color: var(--text-faint); font-size: 12.5px; overflow-wrap: anywhere; }
+    .card .problem { margin: 10px 0 0; font-size: 13px; color: var(--warn); overflow-wrap: anywhere; }
+    .card.unavailable .problem { color: var(--bad); }
+
+    /* An unavailable device keeps its last values; they are dimmed, the reason is not. */
+    .card.unavailable .primary, .card.unavailable .rows { opacity: .45; }
+
+    .primary { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 14px 0 4px; }
+    .tile {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--bg-elev) 70%, transparent), transparent);
+      border: 1px solid var(--row-line); border-radius: 12px; padding: 10px 12px; min-width: 0;
+    }
+    /* An odd one out at the end takes the whole row instead of leaving a hole. */
+    .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .tile .name { display: block; color: var(--text-dim); font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+    /* Number and unit stay together when they fit; in a narrow tile the unit goes below. */
+    .tile .value {
+      display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px;
+      font-size: clamp(20px, 5.4vw, 25px); font-weight: 680; letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+    }
+    .tile .value.long { font-size: clamp(16px, 4.4vw, 21px); }
+    .tile .value .unit { margin-left: 0; font-size: 13px; }
+    .number { white-space: nowrap; }
+    .unit { font-size: .52em; color: var(--text-dim); font-weight: 550; margin-left: 4px; letter-spacing: 0; }
+    .unknown { color: var(--text-faint); }
+
+    details { margin-top: 10px; }
+    summary {
+      cursor: pointer; color: var(--text-dim); font-size: 12px; font-weight: 600; letter-spacing: .08em;
+      text-transform: uppercase; padding: 6px 0; border-radius: 6px; list-style-position: inside;
+    }
+    .row {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+      padding: 7px 0; border-top: 1px solid var(--row-line);
+    }
+    .row .k { color: var(--text-dim); font-size: 13px; min-width: 0; }
+    .row .v { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+    .row .v .unit { font-size: .85em; font-weight: 500; margin-left: 3px; }
+    .row .v.text { white-space: normal; overflow-wrap: anywhere; font-weight: 550; }
+    .facts { margin-top: 10px; }
+
+    .empty {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: clamp(20px, 5vw, 36px); box-shadow: var(--shadow); color: var(--text-dim);
+    }
+    .empty h2 { margin: 0 0 8px; font-size: 18px; color: var(--text); }
+    .empty p { margin: 8px 0 0; max-width: 62ch; }
+    .empty code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; color: var(--text); }
+
+    footer { margin-top: 22px; text-align: center; color: var(--text-faint); font-size: 12px; }
+
+    @media (prefers-reduced-motion: no-preference) {
+      body, .card, .pill { transition: background-color .2s ease, border-color .2s ease, color .2s ease; }
+      main { transition: opacity .3s ease; }
+    }
+  </style>
 </head>
 <body>
-<h1>PowerHub</h1>
-<p id="status">Connecting…</p>
-<pre id="snapshot"></pre>
-<script>
-  // A stand-in until the real page: the live snapshot as text.
-  const status = document.getElementById("status");
-  const snapshot = document.getElementById("snapshot");
-  const events = new EventSource("events");
-  events.onopen = () => { status.textContent = "Live"; };
-  events.onerror = () => { status.textContent = "Connection to the hub lost. Reconnecting…"; };
-  events.onmessage = event => { snapshot.textContent = JSON.stringify(JSON.parse(event.data), null, 2); };
-</script>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <h1>PowerHub</h1>
+        <span class="sub" id="hub-version">energy meters</span>
+      </div>
+      <div class="pills">
+        <span class="outputs" id="outputs"></span>
+        <span class="pill" id="live"><span class="dot wait" id="live-dot"></span><span class="label">Hub</span> <span id="live-text">connecting…</span></span>
+        <button class="theme-toggle" id="theme-toggle" type="button">Theme</button>
+      </div>
+    </header>
+
+    <div class="banner" id="banner" role="status">
+      <strong>No live connection to the hub.</strong>
+      <span id="banner-text">Trying to connect…</span>
+    </div>
+
+    <main id="content">
+      <div class="empty" id="waiting"><h2>Connecting to the hub…</h2></div>
+    </main>
+
+    <footer>PowerHub dashboard · read-only · shows what the hub last read from each meter</footer>
+  </div>
+
+  <script>
+    "use strict";
+
+    // Everything the hub sends is put on the page as text (textContent), never as markup:
+    // device and line names come from a configuration file somebody wrote.
+
+    const $ = id => document.getElementById(id);
+
+    /** An element with a class, a text and children. Text is always set as text. */
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined && text !== null) node.textContent = text;
+      return node;
+    }
+
+    function setText(node, text) {
+      if (node.textContent !== text) node.textContent = text;
+    }
+
+    function setClass(node, className) {
+      if (node.className !== className) node.className = className;
+    }
+
+    // ---- numbers, moments, durations: in the browser's own locale ----
+
+    const formats = new Map();
+    function number(value, decimals) {
+      let format = formats.get(decimals);
+      if (!format) {
+        format = new Intl.NumberFormat(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+        formats.set(decimals, format);
+      }
+      return format.format(value);
+    }
+
+    const isNumber = value => typeof value === "number" && Number.isFinite(value);
+
+    function moment(iso) {
+      const date = new Date(iso);
+      if (Number.isNaN(date.getTime())) return "—";
+      const today = new Date();
+      const sameDay = date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth() && date.getDate() === today.getDate();
+      return sameDay ? date.toLocaleTimeString() : date.toLocaleString();
+    }
+
+    /** Seconds as "12 s", "3 min", "2 h 5 min", "4 d 1 h". */
+    function span(seconds) {
+      seconds = Math.max(0, Math.round(seconds));
+      if (seconds < 90) return seconds + " s";
+      const minutes = Math.round(seconds / 60);
+      if (minutes < 90) return minutes + " min";
+      const hours = Math.floor(minutes / 60);
+      if (hours < 48) return hours + " h " + (minutes % 60) + " min";
+      return Math.floor(hours / 24) + " d " + (hours % 24) + " h";
+    }
+
+    /** Seconds between two moments of the hub's own clock: the browser's clock may be off. */
+    function between(laterIso, earlierIso) {
+      const later = new Date(laterIso).getTime(), earlier = new Date(earlierIso).getTime();
+      return Number.isNaN(later) || Number.isNaN(earlier) ? null : (later - earlier) / 1000;
+    }
+
+    // ---- theme: the system's until the user picks one; the pick is remembered ----
+
+    const root = document.documentElement;
+    const systemLight = window.matchMedia("(prefers-color-scheme: light)");
+
+    function storedTheme() {
+      try {
+        const stored = localStorage.getItem("powerhub-theme");
+        return stored === "light" || stored === "dark" ? stored : null;
+      } catch { return null; } // storage may be switched off; the page works without it
+    }
+
+    function currentTheme() {
+      return root.getAttribute("data-theme") || (systemLight.matches ? "light" : "dark");
+    }
+
+    function showTheme() {
+      const next = currentTheme() === "light" ? "dark" : "light";
+      const button = $("theme-toggle");
+      button.textContent = next === "dark" ? "☾ Dark" : "☀ Light";
+      button.setAttribute("aria-label", "Switch to the " + next + " theme");
+      button.title = "Switch to the " + next + " theme";
+    }
+
+    {
+      const stored = storedTheme();
+      if (stored) root.setAttribute("data-theme", stored);
+      showTheme();
+      systemLight.addEventListener("change", showTheme);
+      $("theme-toggle").addEventListener("click", () => {
+        const next = currentTheme() === "light" ? "dark" : "light";
+        root.setAttribute("data-theme", next);
+        try { localStorage.setItem("powerhub-theme", next); } catch { /* not remembered, still applied */ }
+        showTheme();
+      });
+    }
+
+    // ---- header ----
+
+    /** One pill per output: disabled, not configured, connecting…, connected. A word, not only a colour. */
+    function renderOutputs(outputs) {
+      const box = $("outputs");
+      const pills = (outputs || []).map(output => {
+        const [dot, word] =
+          !output.enabled ? ["", "disabled"] :
+          !output.active ? ["", "not configured"] :
+          output.connected ? ["ok", "connected"] : ["wait", "connecting…"];
+        const pill = el("span", "pill");
+        pill.append(el("span", "dot " + dot), el("span", "label", output.name), " ", el("span", "", word));
+        return pill;
+      });
+      box.replaceChildren(...pills);
+    }
+
+    // ---- lines and devices: built once per layout, then only their texts change ----
+    //
+    // Rebuilding the page for every snapshot (several a second) would close an opened list and
+    // drop a text selection. So the structure is built when the set of lines, devices and
+    // values changes, which in practice is once, and every later snapshot only updates it.
+
+    let layout = "";
+    let parts = null;
+
+    function layoutOf(snapshot) {
+      return JSON.stringify(snapshot.lines.map(line =>
+        [line.name, line.devices.map(device => [device.key, device.values.map(value => value.key)])]));
+    }
+
+    function valueText(target, value) {
+      if (isNumber(value.value)) {
+        const text = number(value.value, value.decimals);
+        const unit = el("span", "unit", value.unit || "");
+        target.replaceChildren(el("span", "number", text), ...(value.unit ? [unit] : []));
+        target.classList.remove("unknown");
+        target.classList.toggle("long", text.length > 9); // a large tile shrinks its number to fit
+      } else {
+        // Unknown is a dash. Never a zero.
+        target.replaceChildren("—");
+        target.classList.add("unknown");
+        target.classList.remove("long");
+      }
+    }
+
+    function buildDevice(device, openDetails) {
+      const card = el("article", "card");
+      const head = el("div", "card-head");
+      const title = el("h3", "", device.name);
+      const status = el("span", "badge");
+      head.append(title, status);
+
+      const meta = el("p", "meta");
+      const problem = el("p", "problem");
+      problem.hidden = true;
+
+      const primary = el("div", "primary");
+      const rows = el("div", "rows");
+      const values = new Map();
+
+      for (const value of device.values) {
+        if (value.primary) {
+          const tile = el("div", "tile");
+          const shown = el("span", "value");
+          tile.append(el("span", "name", value.name), shown);
+          primary.append(tile);
+          values.set(value.key, shown);
+        } else {
+          const row = el("div", "row");
+          const shown = el("span", "v");
+          row.append(el("span", "k", value.name), shown);
+          rows.append(row);
+          values.set(value.key, shown);
+        }
+      }
+
+      const details = el("details");
+      details.open = openDetails;
+      details.append(el("summary", "", "More values"), rows);
+
+      const facts = el("div", "facts");
+      const fact = label => {
+        const row = el("div", "row");
+        const shown = el("span", "v text");
+        row.append(el("span", "k", label), shown);
+        facts.append(row);
+        return shown;
+      };
+      const serial = fact("Serial number"), firmware = fact("Firmware"), answered = fact("Last answer");
+
+      card.append(head, meta, problem);
+      if (primary.childElementCount) card.append(primary);
+      if (rows.childElementCount) card.append(details);
+      card.append(facts);
+
+      return { card, title, status, meta, problem, values, serial, firmware, answered };
+    }
+
+    function updateDevice(part, device, generatedAt) {
+      setText(part.title, device.name);
+      setText(part.meta, device.key + " · " + device.type + " · unit id " + device.unitId);
+      setClass(part.card, device.available ? "card" : "card unavailable");
+
+      const silentFor = device.lastAnswered ? between(generatedAt, device.lastAnswered) : null;
+
+      if (device.available) {
+        setClass(part.status, "badge ok");
+        setText(part.status, "available");
+      } else if (device.lastAnswered) {
+        setClass(part.status, "badge bad");
+        setText(part.status, "unavailable");
+      } else {
+        setClass(part.status, "badge wait");
+        setText(part.status, "not reached yet");
+      }
+
+      // Why, and since when. An available device can have a problem too (one block of
+      // registers it does not answer for).
+      let problem = "";
+      if (!device.available) {
+        // "no answer" is the hub's word for silence; said once is enough.
+        const reason = device.problem && device.problem.toLowerCase() !== "no answer" ? ": " + device.problem : "";
+        problem = device.lastAnswered
+          ? "No answer since " + moment(device.lastAnswered) + (silentFor !== null ? " (" + span(silentFor) + ")" : "") + reason + ". The values below are the last ones it gave."
+          : "No answer since the hub started" + reason + ".";
+      } else if (device.problem) {
+        problem = "Problem: " + device.problem;
+      }
+      part.problem.hidden = problem === "";
+      setText(part.problem, problem);
+
+      for (const value of device.values) {
+        const target = part.values.get(value.key);
+        if (target) valueText(target, value);
+      }
+
+      setText(part.serial, device.serialNumber || "—");
+      setText(part.firmware, device.firmware || "—");
+      setText(part.answered, device.lastAnswered ? moment(device.lastAnswered) : "never");
+    }
+
+    function buildLine(line, openDetails) {
+      const section = el("section", "line");
+      const head = el("div", "line-head");
+      const title = el("h2", "", line.name);
+      const endpoint = el("span", "endpoint", line.endpoint);
+      const status = el("span", "badge");
+      const round = el("span", "round");
+      head.append(title, endpoint, status, round);
+
+      const note = el("p", "note");
+      note.hidden = true;
+
+      const cards = el("div", "cards");
+      const devices = new Map();
+      for (const device of line.devices) {
+        const part = buildDevice(device, openDetails);
+        devices.set(device.key, part);
+        cards.append(part.card);
+      }
+
+      section.append(head, note);
+      if (line.devices.length) section.append(cards);
+      else section.append(el("p", "note", "No enabled device on this line."));
+
+      return { section, status, round, note, devices };
+    }
+
+    function updateLine(part, line, generatedAt) {
+      if (line.connected) {
+        setClass(part.status, "badge ok");
+        setText(part.status, "connected");
+      } else if (line.problem) {
+        setClass(part.status, "badge bad");
+        setText(part.status, "no connection");
+      } else {
+        setClass(part.status, "badge wait");
+        setText(part.status, "connecting…");
+      }
+
+      part.note.hidden = !line.problem;
+      setClass(part.note, "note bad");
+      setText(part.note, line.problem ? "Gateway: " + line.problem : "");
+
+      // How long a round takes against how often one should start.
+      const interval = number(line.pollInterval, line.pollInterval < 1 ? 2 : line.pollInterval % 1 ? 1 : 0) + " s";
+      if (isNumber(line.lastRoundDuration)) {
+        const slow = line.lastRoundDuration > line.pollInterval;
+        setClass(part.round, slow ? "round slow" : "round");
+        setText(part.round, "round " + number(line.lastRoundDuration, 2) + " s of " + interval +
+          (slow ? " · does not fit: values update slower than configured" : ""));
+      } else {
+        setClass(part.round, "round");
+        setText(part.round, "every " + interval);
+      }
+
+      for (const device of line.devices) {
+        const devicePart = part.devices.get(device.key);
+        if (devicePart) updateDevice(devicePart, device, generatedAt);
+      }
+    }
+
+    function buildEmpty() {
+      const box = el("div", "empty");
+      box.append(el("h2", "", "No lines are configured"));
+
+      const first = el("p");
+      first.append(
+        "The hub runs, but it has nothing to read. Add a line (the address of an RS485-to-Ethernet gateway) and its devices to the ",
+        el("code", "", "PowerHubOptions"), " section of the configuration and restart the hub.");
+
+      const second = el("p");
+      second.append("The README's section \u201CLines and devices\u201D shows how; a disabled line or device does not appear here.");
+
+      box.append(first, second);
+      return box;
+    }
+
+    function render(snapshot) {
+      setText($("hub-version"), "energy meters · v" + snapshot.hubVersion);
+      renderOutputs(snapshot.outputs);
+
+      const wanted = layoutOf(snapshot);
+      if (wanted !== layout || !parts) {
+        const count = snapshot.lines.reduce((sum, line) => sum + line.devices.length, 0);
+        // With a handful of meters there is room for everything; with many, the list opens on demand.
+        const openDetails = count <= 3 && window.matchMedia("(min-width: 700px)").matches;
+
+        parts = new Map();
+        const content = [];
+        for (const line of snapshot.lines) {
+          const part = buildLine(line, openDetails);
+          parts.set(line.name, part);
+          content.push(part.section);
+        }
+
+        $("content").replaceChildren(...(content.length ? content : [buildEmpty()]));
+        layout = wanted;
+      }
+
+      for (const line of snapshot.lines) {
+        const part = parts.get(line.name);
+        if (part) updateLine(part, line, snapshot.generatedAt);
+      }
+    }
+
+    // ---- the live stream ----
+    //
+    // A page that keeps showing old numbers as if they were live is worse than no page. So the
+    // page watches the stream itself: when it breaks, or when the hub's regular snapshots stop
+    // arriving, everything is marked as stale and a banner says so.
+
+    const SILENCE = 12000; // ms; the hub sends a snapshot at least every 5 s
+    let events = null;
+    let lastSnapshotAt = 0;
+    let lastGeneratedAt = null;
+    let watchdog = null;
+
+    /** state: "live", "connecting" (the first attempt, nothing shown yet) or "lost". */
+    function setLive(state, text) {
+      setClass($("live-dot"), "dot " + (state === "live" ? "ok" : state === "lost" ? "bad" : "wait"));
+      setText($("live-text"), text);
+      document.body.classList.toggle("stale", state === "lost");
+      if (state === "lost") {
+        setText($("banner-text"), lastGeneratedAt
+          ? "What you see is from " + moment(lastGeneratedAt) + " and may be out of date. Reconnecting…"
+          : "Trying to connect…");
+      }
+    }
+
+    function connect() {
+      if (events) events.close();
+      events = new EventSource("events");
+
+      events.onmessage = message => {
+        let snapshot;
+        try { snapshot = JSON.parse(message.data); } catch { return; }
+
+        lastSnapshotAt = Date.now();
+        lastGeneratedAt = snapshot.generatedAt;
+        try {
+          render(snapshot);
+          setLive("live", "live · " + moment(snapshot.generatedAt));
+        } catch (error) {
+          console.error(error);
+          setLive("lost", "error");
+          setText($("banner-text"), "The page could not show what the hub sent. Reload it; if that does not help, the page and the hub are not the same version.");
+        }
+      };
+
+      // The browser reconnects by itself; until it has, say so.
+      events.onerror = () => setLive("lost", "reconnecting…");
+    }
+
+    function watch() {
+      clearInterval(watchdog);
+      watchdog = setInterval(() => {
+        if (lastSnapshotAt && Date.now() - lastSnapshotAt > SILENCE) {
+          // Connected on paper, silent in fact (a proxy that buffers, a dead connection):
+          // mark it and start over.
+          setLive("lost", "reconnecting…");
+          lastSnapshotAt = Date.now();
+          connect();
+        }
+      }, 2000);
+    }
+
+    // A phone that comes back from sleep has a dead connection and old numbers: reconnect at once.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && lastSnapshotAt && Date.now() - lastSnapshotAt > SILENCE) {
+        setLive("lost", "reconnecting…");
+        lastSnapshotAt = Date.now();
+        connect();
+      }
+    });
+
+    setLive("connecting", "connecting…");
+    connect();
+    watch();
+  </script>
 </body>
 </html>

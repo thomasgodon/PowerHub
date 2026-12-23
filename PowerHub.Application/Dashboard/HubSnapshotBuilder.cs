@@ -75,7 +75,7 @@ internal static class HubSnapshotBuilder
             ? description.Round(number)
             : null;
 
-        return new ValueSnapshot(description.Key, description.Name, description.Unit, value, Primary.Contains(description.Quantity));
+        return new ValueSnapshot(description.Key, description.Name, description.Unit, value, description.Decimals, Primary.Contains(description.Quantity));
     }
 
     private static string? Text(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
