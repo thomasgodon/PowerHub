@@ -5,6 +5,7 @@ using PowerHub.Application;
 using PowerHub.Application.Extensions;
 using PowerHub.Application.Options;
 using PowerHub.Dashboard;
+using PowerHub.Health;
 using PowerHub.Infrastructure.Extensions;
 
 namespace PowerHub;
@@ -94,6 +95,7 @@ public static class PowerHubHost
         if (serve)
         {
             app.MapDashboard();
+            app.MapHealth();
             app.Lifetime.ApplicationStarted.Register(
                 () => app.Logger.LogInformation("Dashboard listening on http://*:{Port}", dashboard.Port));
         }

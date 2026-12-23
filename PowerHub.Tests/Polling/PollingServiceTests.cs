@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Time.Testing;
 using PowerHub.Application.Board;
+using PowerHub.Application.Health;
 using PowerHub.Application.Meters;
 using PowerHub.Application.Options;
 using PowerHub.Application.Polling;
@@ -26,6 +27,7 @@ public class PollingServiceTests
         /// <param name="lines">The installation.</param>
         public Hub(Action<string, FakeLineClient>? prepare, params LineOptions[] lines)
         {
+            Heartbeat = new HubHeartbeat(Time);
             var layout = HubLayout.From(
                 new PowerHubOptions { Lines = [.. lines] },
                 new MeterDriverRegistry([new FakeMeterDriver()]));
@@ -38,10 +40,12 @@ public class PollingServiceTests
                 prepare?.Invoke(name, client);
                 return Clients[name] = client;
             });
-            Service = new PollingService(layout, Board, [Observer], Factory, Time, Log, new RecordingLogger<LinePoller>());
+            Service = new PollingService(layout, Board, [Observer], Factory, Time, Heartbeat, Log, new RecordingLogger<LinePoller>());
         }
 
         public FakeTimeProvider Time { get; } = new(PollingRig.Start);
+
+        public HubHeartbeat Heartbeat { get; }
 
         public MeterBoard Board { get; }
 
@@ -134,6 +138,9 @@ public class PollingServiceTests
 
         Assert.Single(hub.Clients["line1"].Requests); // still waiting
         Assert.True(hub.Board.Meters[1].Available);
+
+        // The hub's health names the line that hangs, and only that one.
+        await Eventually.Holds(() => hub.Heartbeat.Check().Text == "unhealthy: stalled: line1", hub.Time, TimeSpan.FromSeconds(1));
     }
 
     [Fact]

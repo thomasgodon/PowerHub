@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using PowerHub.Application.Board;
+using PowerHub.Application.Health;
 using PowerHub.Application.Lines;
 
 namespace PowerHub.Application.Polling;
@@ -15,6 +16,7 @@ internal sealed class PollingService(
     IEnumerable<IMeterBoardObserver> observers,
     ILineClientFactory lineClients,
     TimeProvider time,
+    HubHeartbeat heartbeat,
     ILogger<PollingService> logger,
     ILogger<LinePoller> pollerLogger) : BackgroundService
 {
@@ -39,7 +41,8 @@ internal sealed class PollingService(
             logger.LogInformation(
                 "Line {Line}: reading {Count} device(s) at {Endpoint} every {Interval} s",
                 line.Info.Name, line.Meters.Count, line.Info.Endpoint, line.Info.PollInterval.TotalSeconds);
-            _pollers.Add(new LinePoller(line, lineClients.Create(line.Options), board, time, pollerLogger));
+            heartbeat.Watch(line.Info.Name, line.Info.PollInterval);
+            _pollers.Add(new LinePoller(line, lineClients.Create(line.Options), board, time, heartbeat, pollerLogger));
         }
 
         if (_pollers.Count == 0)

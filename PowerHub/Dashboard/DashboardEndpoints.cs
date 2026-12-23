@@ -5,7 +5,7 @@ using PowerHub.Application.Dashboard;
 namespace PowerHub.Dashboard;
 
 /// <summary>
-/// Everything the hub answers over HTTP: the page, the snapshot once, the snapshots as a stream.
+/// Everything the dashboard answers over HTTP (<c>GET /health</c> is in Health/): the page, the snapshot once, the snapshots as a stream.
 /// Three <c>GET</c>s, none of which accepts a body or changes anything.
 /// </summary>
 internal static class DashboardEndpoints

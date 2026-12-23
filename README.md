@@ -480,6 +480,22 @@ read the meters' values and names and the gateways' addresses.
   few seconds.
 - To do without it: `DashboardOptions__Enabled=false`. The hub then opens no port.
 
+### Health check
+
+The image has a Docker health check, so `docker ps` and tools such as Dockhand or Portainer show the
+container as *healthy* or *unhealthy*. Every 30 s it runs the hub's own probe
+(`dotnet PowerHub.dll --healthcheck`), which asks `GET /health` on the dashboard port: 200 `healthy`,
+or 503 with the name of the loop that stalled.
+
+- **Healthy** means that the hub answers and that the polling loop of every line moved in the last 2 minutes (or three
+  times its normal pause, if that is longer).
+- **Something that is offline does not make the hub unhealthy.** The dashboard shows that. It is on
+  purpose: a reverse proxy such as Traefik does not route to an unhealthy container, and the
+  dashboard would be gone just when you need it.
+- With `DashboardOptions__Enabled=false` there is no port to ask, and the check always passes.
+- Docker only reports the state; it does not restart an unhealthy container by itself.
+- A hub without any line is healthy.
+
 ### What is served
 
 | Address | What it is |
@@ -487,6 +503,7 @@ read the meters' values and names and the gateways' addresses.
 | `GET /` | the page |
 | `GET /events` | the hub's state as a stream of events, for the page |
 | `GET /api/snapshot` | the same state once, as JSON |
+| `GET /health` | whether the hub itself runs, for the health check |
 
 Nothing else is served, and nothing accepts data.
 

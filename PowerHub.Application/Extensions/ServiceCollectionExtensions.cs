@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using PowerHub.Application.Board;
 using PowerHub.Application.Dashboard;
+using PowerHub.Application.Health;
 using PowerHub.Application.Meters;
 using PowerHub.Application.Options;
 using PowerHub.Application.Outputs;
@@ -18,6 +19,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<HubHeartbeat>();
 
         services.AddSingleton<IMeterDriverRegistry, MeterDriverRegistry>();
 

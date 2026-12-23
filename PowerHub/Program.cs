@@ -1,9 +1,20 @@
 using Microsoft.Extensions.Options;
 using PowerHub;
+using PowerHub.Application.Options;
+using PowerHub.Health;
 
 try
 {
-    var app = PowerHubHost.Build(WebApplication.CreateBuilder(args));
+    var builder = WebApplication.CreateBuilder(args);
+
+    // The image's health check: ask the hub that already runs, and start nothing.
+    if (HealthProbe.IsRequested(args))
+    {
+        var dashboard = builder.Configuration.GetSection(DashboardOptions.SectionName).Get<DashboardOptions>() ?? new DashboardOptions();
+        return await HealthProbe.RunAsync(dashboard.Enabled, dashboard.Port);
+    }
+
+    var app = PowerHubHost.Build(builder);
 
     await app.RunAsync();
     return 0;

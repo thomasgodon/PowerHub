@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Extensions.Logging;
 using PowerHub.Application.Board;
+using PowerHub.Application.Health;
 using PowerHub.Application.Lines;
 using PowerHub.Application.Meters;
 using PowerHub.Domain;
@@ -52,6 +53,7 @@ internal sealed class LinePoller
     private readonly ILineClient _client;
     private readonly MeterBoard _board;
     private readonly TimeProvider _time;
+    private readonly HubHeartbeat _heartbeat;
     private readonly ILogger _logger;
     private readonly PolledMeter[] _meters;
     private readonly OverrunMonitor _overruns;
@@ -64,7 +66,7 @@ internal sealed class LinePoller
 
     private string? _loggedRoundError;
 
-    public LinePoller(LineLayout line, ILineClient client, MeterBoard board, TimeProvider time, ILogger logger)
+    public LinePoller(LineLayout line, ILineClient client, MeterBoard board, TimeProvider time, HubHeartbeat heartbeat, ILogger logger)
     {
         _line = line.Info;
         _offlineRetryInterval = line.Options.OfflineRetryInterval;
@@ -73,6 +75,7 @@ internal sealed class LinePoller
         _client = client;
         _board = board;
         _time = time;
+        _heartbeat = heartbeat;
         _logger = logger;
         _meters = [.. line.Meters.Select(meter => new PolledMeter(meter))];
         _overruns = new OverrunMonitor(_line.PollInterval);
@@ -86,6 +89,9 @@ internal sealed class LinePoller
             while (!cancellationToken.IsCancellationRequested)
             {
                 var started = _time.GetTimestamp();
+
+                // Every round, also while the line is down: a gateway that is offline is not a hub that hangs.
+                _heartbeat.Beat(_line.Name);
 
                 try
                 {
@@ -168,6 +174,9 @@ internal sealed class LinePoller
         foreach (var meter in _meters)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            // Per meter as well: a round over many silent meters is long, but it moves.
+            _heartbeat.Beat(_line.Name);
 
             if (lineProblem is not null)
             {

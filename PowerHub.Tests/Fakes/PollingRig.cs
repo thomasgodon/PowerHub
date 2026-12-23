@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Time.Testing;
 using PowerHub.Application.Board;
+using PowerHub.Application.Health;
 using PowerHub.Application.Meters;
 using PowerHub.Application.Options;
 using PowerHub.Application.Polling;
@@ -24,7 +25,7 @@ internal sealed class PollingRig
         Board = new MeterBoard(Layout, BoardLog);
         Board.Subscribe(Observer);
         Client = new FakeLineClient(Time);
-        Poller = new LinePoller(Layout.Lines[0], Client, Board, Time, Log);
+        Poller = new LinePoller(Layout.Lines[0], Client, Board, Time, new HubHeartbeat(Time), Log);
     }
 
     public FakeTimeProvider Time { get; }

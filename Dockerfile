@@ -48,4 +48,11 @@ EXPOSE 8080
 # Override configuration at `docker run` time with environment variables, using .NET's `__`
 # section separator, for example:
 #   -e MqttOptions__Host=mqtt.example.com
+# Healthy = the hub answers on its dashboard port and its own loops still move; a device or a broker
+# that is offline does not count. With the dashboard switched off there is nothing to ask and the
+# check always passes. The short start interval lets a reverse proxy that waits for "healthy"
+# (Traefik) route to a new container within seconds.
+HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=30s --start-interval=2s \
+    CMD ["dotnet", "PowerHub.dll", "--healthcheck"]
+
 ENTRYPOINT ["dotnet", "PowerHub.dll"]
