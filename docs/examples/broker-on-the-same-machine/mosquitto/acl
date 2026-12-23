@@ -1,0 +1,17 @@
+# Example access-control list for Mosquitto.
+#
+# The topics below are the hub's defaults. If you change MqttOptions__TopicPrefix or
+# MqttOptions__DiscoveryPrefix, change "powerhub" and "homeassistant" here as well: the broker
+# drops what this list does not allow without telling the sender.
+
+# The hub: writes its own topics, announces its devices to Home Assistant and listens for
+# Home Assistant's "I am back". Nothing else.
+user powerhub
+topic write powerhub/#
+topic write homeassistant/device/+/config
+topic read homeassistant/status
+
+# Home Assistant: reads the hub's topics and owns its own prefix.
+user homeassistant
+topic read powerhub/#
+topic readwrite homeassistant/#

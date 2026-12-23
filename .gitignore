@@ -8,6 +8,12 @@ appsettings.development.json
 appsettings.Development.json
 .claude/settings.local.json
 
+# What somebody trying the examples in place creates: a broker's password file, a private CA,
+# their own lines and devices.
+docs/examples/**/passwords
+docs/examples/**/ca.crt
+docs/examples/**/powerhub.json
+
 # User-specific files
 *.rsuser
 *.suo

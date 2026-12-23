@@ -33,4 +33,9 @@
     <None Include="..\PowerHub\appsettings.json" Link="committed\appsettings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- The README documents the public MQTT interface; ReadmeMqttTests holds it against the code. -->
+  <ItemGroup>
+    <None Include="..\README.md" Link="committed\README.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

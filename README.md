@@ -150,50 +150,7 @@ put the lines in a configuration file and mount it (the Compose example shows ho
 
 ### MQTT
 
-Section `MqttOptions`. MQTT is on by default and does nothing until it has a broker: giving
-`MqttOptions__Host` is enough.
-
-| Setting | Default | Meaning |
-|---|---|---|
-| `Enabled` | `true` | switch for the whole MQTT output |
-| `Host` | none | the broker. Without it the hub runs without MQTT and says so once in its log |
-| `Port` | `1883`, or `8883` with `UseTls` | |
-| `Username`, `Password` | none | the password is never written to the log |
-| `UseTls` | `false` | encrypt the connection; the broker's certificate is always checked |
-| `CaCertificatePath` | none | a private CA to trust (a PEM or DER file), for a broker with a self-signed certificate |
-| `AllowUntrustedCertificates` | `false` | last resort: encrypts, but no longer proves who the broker is |
-| `ClientId` | the topic prefix | must be unique on the broker |
-| `TopicPrefix` | `powerhub` | the first part of every topic |
-| `DiscoveryEnabled` | `true` | publish Home Assistant discovery |
-| `DiscoveryPrefix` | `homeassistant` | |
-| `MinPublishInterval` | `00:00:01` | a meter's values are never published more often than this |
-| `HeartbeatInterval` | `00:01:00` | a meter's values are published at least this often, also unchanged |
-
-- **Two hubs on one broker need two topic prefixes** (and with them two client ids). Two clients
-  with the same id disconnect each other in a loop. Anything that is not your real installation,
-  such as a hub you try something with, gets its own prefix too: with the default prefix it would
-  write its values into the real one's topics.
-- **A broker that is down never slows the hub down.** The meters are read as usual; the hub
-  tries the broker again after 1, 2, 4, 8, 16 and then every 30 seconds, and says once that it
-  is down and once that it is back.
-- **`<TopicPrefix>/status`** is `online` while the hub is connected and `offline` otherwise,
-  retained. `offline` is also the hub's last will: the broker publishes it when the hub
-  disappears without saying goodbye.
-- **`<TopicPrefix>/<key>/availability`** is `online` while that meter delivers values and
-  `offline` otherwise, retained: from the start until its first answer, and again when nothing
-  came from it for 10 seconds (or three poll intervals, if that is longer).
-- **`<TopicPrefix>/<key>/state`** holds the meter's values as one JSON object, retained. It is
-  published when a value changed, at most once per `MinPublishInterval` and at least once per
-  `HeartbeatInterval`, and not at all while the meter is offline: the last values stay on the
-  broker, and the availability topic says that they are old. A value the hub does not have is
-  `null`, never `0`.
-- **Home Assistant** (2025.6 or newer, with the MQTT integration on the same broker) finds every
-  configured meter by itself, as a device with the meter's values as entities. A meter that has
-  not answered yet is there too, as unavailable. Its serial number and software version follow
-  with its first answer. After a restart of Home Assistant the hub announces the meters again
-  within a few seconds. `DiscoveryEnabled=false` switches this off; the topics above stay.
-- **A password without TLS** is sent readable to the broker. The hub warns once when that broker
-  is another machine than its own (`localhost`, a loopback address, `host.docker.internal`).
+Section `MqttOptions`: see [Home Assistant over MQTT](#home-assistant-over-mqtt).
 
 ### The gateway
 
@@ -269,6 +226,191 @@ gateway's serial side), spread the meters over two gateways, or accept a longer 
 
 Two masters on one line (a second hub, a configuration tool that is still polling) make every
 round slower and, in transparent mode, corrupt each other's requests.
+
+## Home Assistant over MQTT
+
+Give the hub a broker (`MqttOptions__Host`) and Home Assistant finds every configured meter by
+itself: one device per meter, named as in the hub's configuration, with the meter's values as
+entities. Nothing has to be configured in Home Assistant beyond its MQTT integration on the same
+broker. **Home Assistant 2025.6 or newer** is needed.
+
+Everything else that reads MQTT can use the same topics.
+
+### Options
+
+Section `MqttOptions`. MQTT is on by default and does nothing until it has a broker.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Enabled` | `true` | switch for the whole MQTT output |
+| `Host` | none | the broker. Without it the hub runs without MQTT and says so once in its log |
+| `Port` | `1883`, or `8883` with `UseTls` | |
+| `Username`, `Password` | none | the password is never written to the log |
+| `UseTls` | `false` | encrypt the connection; the broker's certificate is always checked |
+| `CaCertificatePath` | none | a private CA to trust (a PEM or DER file), for a broker with a self-signed certificate |
+| `AllowUntrustedCertificates` | `false` | last resort: encrypts, but no longer proves who the broker is |
+| `ClientId` | the topic prefix | must be unique on the broker |
+| `TopicPrefix` | `powerhub` | the first part of every topic, and of every id in Home Assistant |
+| `DiscoveryEnabled` | `true` | announce the meters to Home Assistant |
+| `DiscoveryPrefix` | `homeassistant` | Home Assistant's discovery prefix, if you changed it there |
+| `MinPublishInterval` | `00:00:01` | a meter's values are never published more often than this |
+| `HeartbeatInterval` | `00:01:00` | a meter's values are published at least this often, also unchanged |
+
+- **Two hubs on one broker need two topic prefixes** (and with them two client ids). Two clients
+  with the same id disconnect each other in a loop. Anything that is not your real installation,
+  such as a hub you try something with, gets its own prefix too: with the default prefix it would
+  write its values into the real one's topics.
+- **A broker that is down never slows the hub down.** The meters are read as usual; the hub
+  tries the broker again after 1, 2, 4, 8, 16 and then every 30 seconds, and says once that it
+  is down and once that it is back.
+- **A password without TLS** is sent readable to the broker. The hub warns once when that broker
+  is another machine than its own (`localhost`, a loopback address, `host.docker.internal`).
+- **With TLS the broker's certificate must name the host you configured**, whether it is trusted
+  through the system's certificate store or through `CaCertificatePath`.
+
+### Topics
+
+With the default prefixes, for a meter with the key `meter1`:
+
+| Topic | Content | Retained |
+|---|---|---|
+| `powerhub/status` | `online` or `offline`: the hub itself | yes |
+| `powerhub/meter1/availability` | `online` or `offline`: this meter | yes |
+| `powerhub/meter1/state` | the meter's values, one JSON object | yes |
+| `homeassistant/device/powerhub_meter1/config` | the announcement for Home Assistant | no |
+
+- **Status.** `online` while the hub is connected. `offline` is also the hub's last will: the
+  broker publishes it when the hub disappears without saying goodbye.
+- **Availability.** `online` while the meter delivers values; `offline` from the start until its
+  first answer, and again when nothing came from it for 10 seconds (or three poll intervals, if
+  that is longer).
+- **State.** Published when a value changed, at most once per `MinPublishInterval` and at least
+  once per `HeartbeatInterval`, and not at all while the meter is offline: the last values stay
+  on the broker, and the availability topic says that they are old.
+- **The hub is read-only.** It accepts no commands. The only topic it subscribes to is
+  `homeassistant/status`, to notice a restart of Home Assistant.
+
+### The values of a meter
+
+```json
+{
+  "voltage": 230.2,
+  "current": 1.87,
+  "active_power": 412,
+  "power_factor": 0.957,
+  "frequency": 50.01,
+  "import_active_energy": 1234.567,
+  "export_active_energy": 0
+}
+```
+
+(Shortened: the object holds every key of the meter's type.)
+
+| Key | Meaning | Unit | Enabled in Home Assistant |
+|---|---|---|---|
+| `voltage` | voltage | V | yes |
+| `current` | current | A | yes |
+| `active_power` | active power | W | yes |
+| `apparent_power` | apparent power | VA | no |
+| `reactive_power` | reactive power | var | no |
+| `power_factor` | power factor, as a number from -1 to 1 | | yes |
+| `frequency` | frequency of the supply | Hz | yes |
+| `import_active_energy` | energy taken, counted up by the meter | kWh | yes |
+| `export_active_energy` | energy given back, counted up by the meter | kWh | yes |
+| `import_reactive_energy` | reactive energy taken | varh | no |
+| `export_reactive_energy` | reactive energy given back | varh | no |
+| `total_active_energy` | the meter's own total of active energy (see below) | kWh | no |
+| `total_reactive_energy` | the meter's own total of reactive energy | varh | no |
+| `total_power_demand` | average power over the meter's demand period | W | no |
+| `max_total_power_demand` | the highest such average since the meter's last reset | W | no |
+| `import_power_demand` | the same average, for power taken | W | no |
+| `max_import_power_demand` | its highest value since the last reset | W | no |
+| `export_power_demand` | the same average, for power given back | W | no |
+| `max_export_power_demand` | its highest value since the last reset | W | no |
+| `current_demand` | average current over the meter's demand period | A | no |
+| `max_current_demand` | its highest value since the last reset | A | no |
+
+- **A key is there or it is not.** A meter type that does not offer a value has no such key and
+  no such entity. The keys of a type never change between two messages.
+- **`null` means: not known right now.** The meter answered, but not for this value. It is never
+  written as `0`. Home Assistant shows such an entity as *unknown*.
+- **Unavailable is something else:** the meter delivers nothing (its availability topic says
+  `offline`), or the hub is not connected (`powerhub/status` says `offline`). Home Assistant
+  shows every entity of the meter as *unavailable* until both say `online`.
+- **Numbers are rounded** to what a meter can resolve: W, VA, var and varh to whole numbers, V to
+  one decimal, A and Hz to two, kWh and the power factor to three.
+- **Keys are for good.** A key is never renamed or removed in a later version; new ones may be
+  added.
+
+### In Home Assistant
+
+- **Seven entities are enabled, the others are there but disabled:** voltage, current, power,
+  power factor, frequency, energy import and energy export. Enable another one on the device's
+  page. (Home Assistant applies "disabled" only the first time it sees an entity.)
+- **Energy dashboard: use energy import and energy export.** They only ever count up, which is
+  what the dashboard needs. Do not use the *total*: depending on a setting of the meter it is
+  import plus export or import minus export, so on a meter that sees both directions it either
+  counts the exported energy as consumption or goes down. Which direction is "import" depends
+  on how the meter is wired.
+- **A meter that is switched off** when the hub starts is in Home Assistant all the same, as
+  unavailable. Its serial number and software version appear with its first answer.
+- **After a restart of Home Assistant** the hub announces its meters again within a few seconds.
+  Nothing is kept on the broker for that, so a meter you delete in Home Assistant stays deleted
+  until the hub announces it again (see below).
+- **Entity ids** are Home Assistant's: it derives them from the device's and the entity's name,
+  and you can rename them. The hub recognises its entities by ids of its own that hold the
+  topic prefix and the key (`powerhub_meter1_voltage`), not by name.
+- `DiscoveryEnabled=false` switches the announcements off. The topics stay as they are, for a
+  setup that defines its sensors by hand or does not use Home Assistant.
+
+### Replacing a meter, changing a key, removing a device
+
+- **Replacing a meter.** Give the new meter the old one's Modbus address and leave the
+  configuration alone: it is the same device in Home Assistant, with the same entities and their
+  history. Only the serial number shown there changes. The new meter's counters start where that
+  meter is, usually at zero; Home Assistant takes the drop as the start of a new count.
+- **Changing a `Key` creates a new device.** The key is part of every topic and of every id.
+  The old device stays behind, as described next.
+- **Changing `TopicPrefix`** does the same for every meter at once.
+- **Removing or disabling a device** makes the hub forget it. Two things stay behind, and the
+  hub does not clean them up (it keeps no memory of earlier configurations):
+  1. the device in Home Assistant: delete it on its page there;
+  2. two retained messages on the broker: clear each by publishing an empty retained message to
+     it, for example with Mosquitto's client:
+
+     ```sh
+     mosquitto_pub -h mqtt.example.com -r -n -t powerhub/meter1/state
+     mosquitto_pub -h mqtt.example.com -r -n -t powerhub/meter1/availability
+     ```
+
+### Two layouts
+
+Complete examples are in [`docs/examples/`](docs/examples/). Every host name and user name in
+them is a placeholder.
+
+- **The broker on the same machine as the hub**
+  ([`broker-on-the-same-machine/`](docs/examples/broker-on-the-same-machine/)): one Compose file
+  with the hub and a Mosquitto broker, a user per client and an access-control list. The hub
+  reaches the broker by its service name, which it cannot tell from another machine: it logs its
+  one warning about the unencrypted password although that password never leaves the machine.
+- **The broker elsewhere, with TLS**
+  ([`broker-elsewhere-with-tls/`](docs/examples/broker-elsewhere-with-tls/)): the hub alone,
+  with `UseTls` and, for a broker with a certificate of your own, the CA to trust. A broker that
+  runs next to Home Assistant on another machine is this layout; without TLS on that broker,
+  leave `UseTls` off and accept the warning, or give the broker a certificate.
+
+**What the hub needs on the broker**, and nothing more
+([`acl`](docs/examples/broker-on-the-same-machine/mosquitto/acl) is Mosquitto's form of it):
+
+| Access | Topic |
+|---|---|
+| write | `powerhub/#` |
+| write | `homeassistant/device/+/config` |
+| read | `homeassistant/status` |
+
+A broker usually drops a message its access-control list does not allow without telling the
+sender. If the hub says it is connected and nothing arrives, compare the list with
+`TopicPrefix` and `DiscoveryPrefix`.
 
 ## Build from source
 

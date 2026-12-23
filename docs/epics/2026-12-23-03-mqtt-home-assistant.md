@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-23 |
-| Status | stories 1 to 4 built; story 5 proposed |
+| Status | built |
 | Needs | epic 2 |
 
 ## 1. Why
@@ -418,15 +418,17 @@ birth message with the delay, after reconnect, and the republish that follows.
   which to use, the minimum Home Assistant version, what happens when a meter is replaced, a key
   is changed or a device is removed (5.7), two layouts (broker on the same machine; broker
   elsewhere with TLS).
-- Example compose files for both layouts and an example broker access-control list that gives
-  the hub write access to its prefix and the discovery prefix and nothing else.
+- Example compose files for both layouts and an example broker access-control list
+  (`docs/examples/`) that gives the hub write access to its prefix and to its discovery topics,
+  read access to Home Assistant's birth topic, and nothing else.
 - `CLAUDE.md`: the MQTT folder's structure and rules, and the maintenance rule: a new quantity
   needs a catalogue row and a README row in the same change.
 
 **Acceptance.** Every key of the catalogue is in the README's table and the other way round.
 
 **Tests.** A test that reads the README and compares its key table with the catalogue, so the
-two cannot drift apart.
+two cannot drift apart. (Built: the options table and the topics table are compared with the
+code in the same way.)
 
 ## 7. Decisions
 

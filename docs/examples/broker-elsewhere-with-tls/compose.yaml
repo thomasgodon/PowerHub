@@ -1,0 +1,30 @@
+# Example: PowerHub with a broker on another machine, over TLS.
+#
+# Every name in this file is a placeholder. Files next to this one:
+#
+#   powerhub.json   your lines and devices (see the README, "Lines and devices")
+#   .env            POWERHUB_MQTT_PASSWORD=<the hub's password>; do not commit it
+#   ca.crt          only for a broker whose certificate comes from a CA of your own
+#
+# The broker's certificate must name the host given as MqttOptions__Host. What the hub's user
+# needs on the broker is in the README ("Two layouts") and, in Mosquitto's form, in
+# ../broker-on-the-same-machine/mosquitto/acl.
+
+services:
+  powerhub:
+    image: ghcr.io/thomasgodon/powerhub:latest
+    container_name: powerhub
+    restart: unless-stopped
+    environment:
+      TZ: Etc/UTC
+      MqttOptions__Host: mqtt.example.com
+      MqttOptions__UseTls: "true"          # the port becomes 8883
+      MqttOptions__Username: powerhub
+      MqttOptions__Password: ${POWERHUB_MQTT_PASSWORD}
+
+      # A broker with a certificate from a public CA needs nothing more. For a CA of your own,
+      # mount its certificate (below) and name it here:
+      # MqttOptions__CaCertificatePath: /app/ca.crt
+    volumes:
+      - ./powerhub.json:/app/appsettings.Production.json:ro
+      # - ./ca.crt:/app/ca.crt:ro

@@ -21,6 +21,8 @@
 #
 # and mount it as below. Single values can also be given as environment variables, with `__`
 # between the levels of a setting.
+#
+# Examples with a broker (on the same machine, or elsewhere over TLS) are in docs/examples/.
 
 services:
   powerhub:

@@ -1,0 +1,51 @@
+# Example: PowerHub and a Mosquitto broker on one machine.
+#
+# Every name in this folder is a placeholder. Files next to this one:
+#
+#   mosquitto/mosquitto.conf   the broker's configuration
+#   mosquitto/acl              who may read and write what
+#   mosquitto/passwords        created by you, see below; do not commit it
+#   powerhub.json              your lines and devices (see the README, "Lines and devices")
+#   .env                       POWERHUB_MQTT_PASSWORD=<the hub's password>; do not commit it
+#
+# Before the first start, create the two users (each command asks for a password):
+#
+#   docker compose run --rm mosquitto mosquitto_passwd -c /mosquitto/config/passwords powerhub
+#   docker compose run --rm mosquitto mosquitto_passwd /mosquitto/config/passwords homeassistant
+#
+# Then: docker compose up -d
+#
+# In Home Assistant, add the MQTT integration with this machine's address, port 1883 and the
+# user "homeassistant".
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    restart: unless-stopped
+    ports:
+      # For clients on other machines, such as Home Assistant. Leave this out when everything
+      # that uses the broker runs in this Compose file.
+      - "1883:1883"
+    volumes:
+      - ./mosquitto:/mosquitto/config
+      - mosquitto-data:/mosquitto/data
+
+  powerhub:
+    image: ghcr.io/thomasgodon/powerhub:latest
+    container_name: powerhub
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    environment:
+      TZ: Etc/UTC
+      # The broker's service name. The hub cannot tell that this is the same machine, so it
+      # logs one warning about the unencrypted password; here that password stays on the machine.
+      MqttOptions__Host: mosquitto
+      MqttOptions__Username: powerhub
+      MqttOptions__Password: ${POWERHUB_MQTT_PASSWORD}
+    volumes:
+      - ./powerhub.json:/app/appsettings.Production.json:ro
+
+volumes:
+  mosquitto-data:
