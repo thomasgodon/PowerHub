@@ -1,0 +1,22 @@
+# Build output
+**/bin/
+**/obj/
+publish/
+
+# IDE / VCS / tooling
+.git/
+.github/
+.vs/
+.vscode/
+.claude/
+
+# A developer's own hosts and credentials stay out of the image
+**/appsettings.development.json
+**/appsettings.Development.json
+
+# Not part of the image
+PowerHub.Tests/
+docs/
+*.md
+LICENSE
+compose*.yaml

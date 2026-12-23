@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    What a meter and a reading are. Pure domain: no package and no project references.
+  -->
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PowerHub.Tests" />
+  </ItemGroup>
+
+</Project>

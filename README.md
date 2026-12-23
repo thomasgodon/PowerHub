@@ -1,0 +1,177 @@
+# PowerHub
+
+PowerHub reads energy meters over Modbus and publishes their values on MQTT, with Home Assistant
+discovery. It runs as a small container next to an RS485-to-Ethernet gateway and needs nothing
+but the gateway's address, the meters' Modbus addresses and a broker.
+
+> **Status: under construction.** The project is being built in the steps described in
+> [`docs/epics/`](docs/epics/README.md). This version starts, reports its version and checks its
+> configuration; it knows the first meter type but does not talk to a gateway yet. Polling, MQTT
+> and the dashboard follow. Until the first release there is no `latest` image; `unstable` is
+> built from `main`.
+
+## Supported meters
+
+| Type | Meter | Phases |
+|---|---|---|
+| `SDM120M` | Eastron SDM120 Modbus | 1 |
+
+### Eastron SDM120M
+
+Every measurement the meter's Modbus protocol document lists:
+
+| Value | Unit |
+|---|---|
+| Voltage | V |
+| Current | A |
+| Active power | W |
+| Apparent power | VA |
+| Reactive power | var |
+| Power factor | |
+| Frequency | Hz |
+| Import active energy, export active energy | kWh |
+| Import reactive energy, export reactive energy | varh |
+| Total active energy | kWh |
+| Total reactive energy | varh |
+| Total, import and export power demand, and the maximum of each | W |
+| Current demand and its maximum | A |
+
+Plus the meter's serial number, model code and software version.
+
+- **Import, export and total energy.** Import and export are what they say. What the meter's
+  *total* means depends on a setting of the meter (its measurement mode): import only, import
+  plus export (the factory setting), or import minus export. For anything you want to add up,
+  use import and export.
+- **Units.** Values are in the meter's units, except reactive energy: the meter counts in kvarh,
+  the hub reports varh.
+- **Sign of power.** As the meter reports it. Which direction is positive depends on how the
+  meter is wired.
+- A value the hub does not have is reported as unknown, never as zero.
+
+## Run it
+
+The image is built for `linux/amd64` and `linux/arm64` (for example a Raspberry Pi with a 64-bit
+operating system).
+
+```sh
+docker run -d --name powerhub --restart unless-stopped ghcr.io/thomasgodon/powerhub:latest
+```
+
+Or with Compose: copy [`compose.example.yaml`](compose.example.yaml) to `compose.yaml`, adjust it
+and run `docker compose up -d`.
+
+### Image tags
+
+| Tag | What it is |
+|---|---|
+| `latest` | the newest release |
+| `1.2.3` | that release |
+| `unstable` | the newest build of the `main` branch; for trying a change before it is released |
+
+The hub logs its own version at start: the release number, or `0.0.0-unstable.g<commit>` for an
+unstable image.
+
+## Configuration
+
+The image contains an `appsettings.json` with every setting at its default. There are two ways to
+change a setting:
+
+- **Environment variables.** The name is the path of the setting with `__` (two underscores)
+  between the levels: the setting `Host` in the section `MqttOptions` is `MqttOptions__Host`.
+- **A configuration file.** Mount a file of your own as `/app/appsettings.Production.json`. It is
+  read on top of the image's file, so it only needs to hold what you change.
+
+### Lines and devices
+
+A **line** is one RS485-to-Ethernet gateway and the RS485 bus behind it. A **device** is one
+meter on that bus. Section `PowerHubOptions`:
+
+```json
+{
+  "PowerHubOptions": {
+    "Lines": [
+      {
+        "Name": "line1",
+        "Host": "gateway.example.lan",
+        "Port": 502,
+        "Devices": [
+          { "Key": "meter1", "Name": "Meter 1", "Type": "SDM120M", "UnitId": 1 },
+          { "Key": "meter2", "Name": "Meter 2", "Type": "SDM120M", "UnitId": 2 }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Line:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Name` | required | shown in logs and on the dashboard; unique |
+| `Enabled` | `true` | a disabled line is not connected to |
+| `Protocol` | `ModbusTcp` | the only value in this version (see "The gateway") |
+| `Host` | required when enabled | the gateway's host name or address |
+| `Port` | `502` | |
+| `PollInterval` | `00:00:01` | how often the line's meters are read; at least `00:00:00.1` |
+| `ResponseTimeout` | `00:00:01` | how long to wait for one answer; at least `00:00:00.1` |
+| `OfflineRetryInterval` | `00:00:30` | how often a meter that has stopped answering is tried again |
+| `Devices` | none | |
+
+Device:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Key` | required | the meter's name inside the hub: 1 to 32 characters, lower-case letters, digits and `_`; unique in the whole hub |
+| `Name` | the key | what you call the meter |
+| `Type` | required | a type from "Supported meters"; upper or lower case |
+| `UnitId` | required | the meter's Modbus address, 1 to 247; unique on its line |
+| `Enabled` | `true` | a disabled device is not read |
+
+**Choose the key with care.** It becomes part of every MQTT topic and of the device's identity in
+Home Assistant. Changing it later creates a new device there.
+
+**A mistake stops the hub.** The configuration is checked once, at start. If something is wrong
+the hub lists every problem, each with the entry it is in, and exits:
+
+```text
+PowerHub cannot start: the configuration is not valid.
+  - Lines[0] (line1).Devices[1] (meter2): UnitId 1 is already used by meter1.
+```
+
+**Lists and environment variables.** An entry of a list is addressed by its position, counted
+from 0: `PowerHubOptions__Lines__0__Devices__1__UnitId=2`. Values from the environment and from
+a file are merged *by position*, which gets confusing quickly. For anything beyond a single line,
+put the lines in a configuration file and mount it (the Compose example shows how).
+
+### The gateway
+
+The hub speaks **Modbus TCP**. Most RS485-to-Ethernet gateways ship in a *transparent* mode that
+passes serial bytes through unchanged, which is a different protocol. Set the gateway to its
+**Modbus TCP to RTU** conversion mode (the port usually becomes 502), without caching or
+"storage" of values if it offers that choice, and set its serial side to the baud rate, parity
+and stop bits of the meters. Every meter on a line needs its own Modbus address and the same
+serial settings.
+
+## Build from source
+
+Needs the .NET 10 SDK.
+
+```sh
+dotnet build PowerHub.slnx
+dotnet test PowerHub.slnx
+dotnet run --project PowerHub
+```
+
+For local settings create `PowerHub/appsettings.development.json`. It is ignored by git and is
+not copied into the image.
+
+To build the image yourself:
+
+```sh
+docker build -t powerhub .
+```
+
+## Licence
+
+[MIT](LICENSE).

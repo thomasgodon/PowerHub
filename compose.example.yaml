@@ -1,0 +1,36 @@
+# Example: PowerHub as a container.
+#
+# Copy this file to compose.yaml and adjust it. Every host name in it is a placeholder.
+#
+# Lines and devices are easiest to keep in a file of your own. Create powerhub.json next to this
+# file, for example:
+#
+#   {
+#     "PowerHubOptions": {
+#       "Lines": [
+#         {
+#           "Name": "line1",
+#           "Host": "gateway.example.lan",
+#           "Devices": [
+#             { "Key": "meter1", "Name": "Meter 1", "Type": "SDM120M", "UnitId": 1 }
+#           ]
+#         }
+#       ]
+#     }
+#   }
+#
+# and mount it as below. Single values can also be given as environment variables, with `__`
+# between the levels of a setting.
+
+services:
+  powerhub:
+    image: ghcr.io/thomasgodon/powerhub:latest   # or :unstable for the newest build of main
+    container_name: powerhub
+    restart: unless-stopped
+    environment:
+      TZ: Etc/UTC
+      # MqttOptions__Host: mqtt.example.com
+    volumes:
+      # appsettings.<environment>.json is read on top of the image's own appsettings.json;
+      # the image runs in the Production environment.
+      - ./powerhub.json:/app/appsettings.Production.json:ro

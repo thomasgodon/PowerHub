@@ -3,6 +3,11 @@
 ##
 ## Get latest from https://github.com/github/gitignore/blob/main/VisualStudio.gitignore
 
+# Local configuration: a developer's own hosts and credentials never go into the repository.
+appsettings.development.json
+appsettings.Development.json
+.claude/settings.local.json
+
 # User-specific files
 *.rsuser
 *.suo

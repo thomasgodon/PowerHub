@@ -1,0 +1,104 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+A .NET 10 service that reads **energy meters over Modbus TCP** (meters on an RS485 line behind an RS485-to-Ethernet gateway) and publishes their values on **MQTT with Home Assistant discovery**, with a **read-only web dashboard**. It runs as a long-lived container; the image is built for `linux/amd64` and `linux/arm64`.
+
+The project is built in the steps specified in `docs/epics/` (start with `docs/epics/README.md`: the four epics, their order and the rules for every story). **Built so far: epic 1** (the solution, the image, the workflow) **and epic 2, stories 1 to 3** (configuration of lines and devices with validation, the reading model, the driver abstraction and the SDM120M driver). **Not built yet:** talking to a gateway, polling, availability (epic 2, stories 4 to 7), MQTT (epic 3), the dashboard (epic 4). When a story is built, update this file in the same change and describe what the code does.
+
+## Rules that always apply
+
+- **This repository is public.** Everything committed (code, comments, tests, documentation, examples, the skill, the epics) is written for any user of the hub, not for one installation. **Never put a real host name, address, unit id, serial number, credential or site layout in a committed file.** Use `gateway.example.lan`, `mqtt.example.com` and made-up meter keys such as `meter1`. Real values belong in `PowerHub/appsettings.development.json` (ignored by git and by the image build) or in environment variables.
+- **No test needs hardware.** Not a meter, not a gateway, not a broker. Meters are tested from raw register blocks, MQTT against a fake connection, time through `FakeTimeProvider`.
+- **Register addresses come from the vendor's document**, through the skill in `.claude/skills/power-meter-modbus/`. Look a register up there before writing or reviewing code that contains one; a register in code that is not in the skill's reference file is a defect in one of the two. A new meter type starts with a reference file (`references/adding-a-meter.md` in the skill).
+- **Unknown is never zero.** A value the hub does not have is `null` through every layer and output.
+- **Documentation changes with the code.** `README.md` (the user's view), this file (the contributor's view), the skill and the epic are updated in the same change as the behaviour they describe.
+- **Topics, JSON keys, option names and unique ids are a public interface** from the first release on: adding one is fine, renaming or removing one needs a major version.
+
+## Commands
+
+All commands use PowerShell. Run from the repo root.
+
+```powershell
+dotnet build PowerHub.slnx                 # build (warnings are errors)
+dotnet test PowerHub.slnx                  # run the tests
+dotnet run --project PowerHub              # run locally (launchSettings selects DOTNET_ENVIRONMENT=development)
+docker build -t powerhub:test .            # build the image for this machine's platform
+docker build --platform linux/arm64 -t powerhub:arm64 .   # cross-build for arm64
+```
+
+No linter is configured: `dotnet build` and `dotnet test` are the verification steps.
+
+## Solution layout
+
+Four projects and a test project. Dependency direction is **Domain ← Application ← Infrastructure ← Host**; `LayeringTests` fails, by name, on a reference against it and on an adapter library in an inner layer.
+
+- **`PowerHub.Domain`** — what a meter and a reading are: `MeterQuantity` (+ its `MeterUnit`), `MeterReading`, `MeterIdentity`, `MeterKey`. No package or project references.
+- **`PowerHub.Application`** — the options (`Options/`), the driver port and registry (`Meters/`), later polling and the state of every meter. References the domain only. Holds `HubVersion`.
+- **`PowerHub.Infrastructure`** — the adapters: the meter drivers (`Meters/<vendor>/`), later Modbus and MQTT. The only project that references their libraries.
+- **`PowerHub`** — the host and composition root (`Microsoft.NET.Sdk.Web`): `Program.cs`, `PowerHubHost`, `appsettings.json`, later the dashboard's endpoints and page.
+- **`PowerHub.Tests`** — xUnit. Hand-written fakes; **no mocking library**.
+
+Conventions:
+
+- `Directory.Build.props` sets the target framework, nullable, implicit usings, warnings-as-errors and the default version for every project. A project file only holds what is specific to it.
+- Each of Application and Infrastructure exposes one registration method: `AddApplication()` and `AddInfrastructure(configuration)` in `Extensions/ServiceCollectionExtensions.cs`. Nothing else knows how a layer is wired.
+- **`PowerHubHost.Build(builder)` is the composition root.** `Program.cs` calls it with the real builder; tests call it with a builder whose configuration they control. Wiring goes there, not into `Program.cs`, so that what starts in a container is what the tests start.
+- The service provider validates on build (`ValidateOnBuild`, `ValidateScopes`): a service that cannot be constructed stops the hub at start.
+- **No mediator library.** Where one part tells several others something, it is an interface and a loop with a try/catch per receiver.
+- Types are `internal` unless something outside the assembly needs them. The test project sees the internals of all four projects through `InternalsVisibleTo`.
+- Time comes from an injected `TimeProvider`, never from `DateTime.Now`.
+
+### Listening on a port
+
+The host is a web application so that the dashboard (epic 4) can be served by Kestrel. Until then, and later whenever the dashboard is disabled, the hub must open **no** port. `PowerHubHost` registers `NoListeningServer` as the `IServer`, after the builder's own Kestrel registration, so it is the server the host starts. An empty URL list is not enough: Kestrel without an address binds its default port. `DefaultConfigurationTests.The_hub_listens_on_no_port` guards it.
+
+### `DefaultConfigurationTests`
+
+Builds and starts the hub's real wiring from the committed `appsettings.json` (copied to the test output as `committed/appsettings.json`) and from no configuration at all. Every option must therefore bind from its committed default **and** from nothing. Extend this test when a story adds options.
+
+## Readings, quantities and drivers
+
+- A **quantity** (`MeterQuantity`) is one kind of measured value with one fixed unit (`MeterQuantityExtensions.Unit`): V, A, W, VA, var, Hz, kWh, **varh**, none. The list is the union of what the drivers offer. A new kind of value is a new enum member, never a new meaning for an existing one.
+- A **reading** (`MeterReading`) is immutable and keeps three cases apart: a value; offered but **unknown** (`null`); **not offered** (absent, `TryGet` returns `false`). A non-finite number is stored as unknown. Outputs iterate over what a meter offers and never mention a meter type.
+- A **driver** (`IMeterDriver`, application layer; implementations in `PowerHub.Infrastructure/Meters/<vendor>/`) is **pure**: no I/O, no state. It states its type name, manufacturer, model, offered quantities, the `RegisterBlock`s to read (table, zero-based start, count, `Fast` or `Slow` cadence), the identification blocks and the model code it expects; and it decodes one block of raw bytes (wire order, two per register) at a time. The driver converts to the hub's units; nothing after it does.
+- `MeterDriverRegistry` finds a driver by the `Type` option without regard to case; two drivers for one type throw at start. A driver is registered with one `AddSingleton<IMeterDriver, …>()` line in `AddInfrastructure`.
+- **`Sdm120mDriver`** (Eastron SDM120 Modbus): 21 input-register floats (big-endian, high word first) in four blocks: A `0x0000`×32 fast; B `0x0046`×26, C `0x0102`×8, D `0x0156`×4 slow. Every block starts at an even address with an even count (the meter rejects anything else). The three reactive energies are converted from the meter's kvarh to varh. Identification: holding `0xFC00` (serial, unsigned 32-bit), `0xFC02` (meter code, expected `0020`), `0xFC03` (software version), each read on its own; code and version are shown as four hex digits.
+- Tests: `Sdm120mDriverTests` writes the register map out a **second time** on purpose and decodes every quantity from a block filled with address-derived values, so an off-by-one cannot hide; it includes the vendor document's own example (`43 66 33 34` → 230.2 V). `MeterDriverRegistryTests.Every_registered_driver_decodes_exactly_what_it_offers` runs over every driver the hub registers: a new driver is covered by it automatically, and still needs its own map test.
+
+> **Adding a meter type:** reference file in the skill first, then the driver and its registration, its map test, the README's supported-meters section. Later epics add: a catalogue row per new quantity (MQTT) and the dashboard.
+
+## Configuration
+
+- `PowerHubOptions` (`Lines[]` → `Devices[]`) is bound in `PowerHubHost` and checked by `PowerHubOptionsValidator`, which reports **every** problem, each naming its entry by position and name (`Lines[0] (line1).Devices[1] (meter2): …`). Disabled entries are checked too, except that a disabled line may have no host. `PowerHubHost.Build` runs the start-up validation itself (`IStartupValidator`), so an invalid installation throws `OptionsValidationException` from `Build`; `Program.cs` prints the failures one per line and exits with code 1. The message texts are pinned in `PowerHubOptionsValidatorTests`; a new option gets its rule and its test there, and a row in the README's table.
+- `PowerHub/appsettings.json` is committed: every option with its default and no real value.
+- `PowerHub/appsettings.development.json` holds a developer's own values; ignored by git (`.gitignore`) and by the image build (`.dockerignore`).
+- Every option can be set from the environment with `__` as the section separator (`MqttOptions__Host`).
+- The environment is selected with `DOTNET_ENVIRONMENT` (`development` in `launchSettings.json`, `Production` in the image).
+
+## Version
+
+`PowerHub.Application.HubVersion.Current` is the assembly's informational version without its `+<commit>` suffix. A local build is `0.0.0-dev` (`Directory.Build.props`); the image build passes the real one (`-p:Version=…`). It is logged at start.
+
+## Docker
+
+The root `Dockerfile` builds a multi-stage, framework-dependent image.
+
+- The build stage runs on the build machine (`--platform=$BUILDPLATFORM`) and cross-compiles for the target (`-a $TARGETARCH`), so the two-platform build needs no emulation. **Keep `RUN` steps out of the runtime stage** for the same reason.
+- Restore is its own layer: the project files are copied first. `ARG VERSION` (default `0.0.0-dev`) is declared after the restore so a new version keeps that layer.
+- Runtime image `mcr.microsoft.com/dotnet/aspnet:10.0`, `DOTNET_ENVIRONMENT=Production`. The base image's `ASPNETCORE_HTTP_PORTS` is cleared: the hub decides itself whether and where it listens.
+- `.dockerignore` keeps build output, tests, documentation and development settings out of the build context.
+
+## Workflow
+
+`.github/workflows/docker.yml` runs `dotnet test` (a failing test publishes nothing), then builds the image for `linux/amd64` and `linux/arm64` and pushes it to GHCR (`ghcr.io/thomasgodon/powerhub`) with the built-in `GITHUB_TOKEN`.
+
+- **Push to `main`** touching a path that ends up in the image → `:unstable`. Changes to tests, documentation or the workflow alone build nothing.
+- **`workflow_dispatch`** → `:unstable`.
+- **Published GitHub release** → `:<version>` and `:latest`. `latest` only ever moves with a release.
+
+The version passed to the build is the release tag without a leading `v` (the run fails for a tag that is not a version), or `0.0.0-unstable.g<short commit>`.
+
+**A new source project must be added in two places:** the `paths` list of the workflow and the restore layer of the `Dockerfile`. Otherwise its changes publish no image, or the restore layer misses it.

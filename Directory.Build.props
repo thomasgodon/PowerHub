@@ -1,0 +1,23 @@
+<Project>
+
+  <!--
+    Shared by every project. A new project gets these without repeating them.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <!--
+    The version of a local build. A released image gets the release tag and an unstable image gets
+    0.0.0-unstable.g<commit>: the Docker workflow passes it as a build argument and the Dockerfile
+    publishes with -p:Version=…, which overrides this default. The hub reports it at start
+    (PowerHub.Application.HubVersion).
+  -->
+  <PropertyGroup>
+    <Version Condition="'$(Version)' == ''">0.0.0-dev</Version>
+  </PropertyGroup>
+
+</Project>

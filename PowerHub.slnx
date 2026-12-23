@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="PowerHub/PowerHub.csproj" />
+  <Project Path="PowerHub.Application/PowerHub.Application.csproj" />
+  <Project Path="PowerHub.Domain/PowerHub.Domain.csproj" />
+  <Project Path="PowerHub.Infrastructure/PowerHub.Infrastructure.csproj" />
+  <Project Path="PowerHub.Tests/PowerHub.Tests.csproj" />
+</Solution>
