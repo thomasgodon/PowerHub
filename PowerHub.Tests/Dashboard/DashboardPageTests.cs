@@ -92,8 +92,21 @@ public partial class DashboardPageTests
         Assert.EndsWith("</html>", page.TrimEnd());
     }
 
+    [Fact]
+    public async Task An_output_that_is_switched_off_gets_no_pill_and_one_without_a_connection_is_greyed()
+    {
+        var page = await Page();
+
+        // Switched off: not on the page at all, so there is no word for it either.
+        Assert.Contains(".filter(output => output.enabled)", page);
+        Assert.DoesNotContain("\"disabled\"", page, StringComparison.Ordinal);
+
+        // Switched on without a connection: greyed, and the style for it exists.
+        Assert.Contains("connected ? \"pill\" : \"pill idle\"", page);
+        Assert.Contains(".pill.idle {", page);
+    }
+
     [Theory]
-    [InlineData("disabled")]
     [InlineData("not configured")]
     [InlineData("connecting…")]
     [InlineData("connected")]

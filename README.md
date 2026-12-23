@@ -432,8 +432,9 @@ The hub has a page of its own at `http://<the hub's machine>:8080`. It shows wha
 at this moment, which makes it the place to look while you set up lines and meters. It needs no
 broker and works with MQTT switched off.
 
-- **At the top:** the hub's version, the state of MQTT (*disabled*, *not configured*,
-  *connecting…* or *connected*) and whether the page itself is live.
+- **At the top:** the hub's version, MQTT when it is switched on (*connected*, or greyed out
+  while it is *connecting…* or *not configured*, which means no broker host is set; switched off,
+  it is not shown) and whether the page itself is live.
 - **Per line:** the gateway's address, *connected* or the reason why not, and how long the last
   round took against `PollInterval`, marked when the round does not fit (see
   "Choosing `PollInterval`").

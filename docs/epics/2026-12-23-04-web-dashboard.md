@@ -143,9 +143,10 @@ another host: the page must work on a network without internet access.
 
 Layout:
 
-- **Header:** the name, the hub's version, one pill per output (MQTT: *disabled* / *not
-  configured* / *connecting…* / *connected*), a light / dark switch, and an indicator for the
-  live connection to the hub itself.
+- **Header:** the name, the hub's version, one pill per output that is switched on (MQTT:
+  *connected*, or greyed out with *not configured* / *connecting…*; an output that is switched
+  off gets no pill), a light / dark switch, and an indicator for the live connection to the hub
+  itself.
 - **Per line:** a heading with the line's name and endpoint, a status (*connected*, or the
   problem), and the duration of the last round against the poll interval, flagged when the round
   does not fit.

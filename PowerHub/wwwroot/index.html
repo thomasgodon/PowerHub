@@ -120,6 +120,9 @@
     .dot.bad  { background: var(--bad);  box-shadow: 0 0 8px 0 color-mix(in srgb, var(--bad) 70%, transparent); }
     .dot.wait { background: var(--warn); box-shadow: 0 0 8px 0 color-mix(in srgb, var(--warn) 70%, transparent); }
     .outputs { display: contents; }
+    /* An output that is switched on but has no connection: the whole pill is greyed, its word says why. */
+    .pill.idle { opacity: .55; }
+    .pill.idle .label { color: var(--text-dim); }
 
     .theme-toggle {
       display: inline-flex; align-items: center; gap: 6px;
@@ -356,16 +359,18 @@
 
     // ---- header ----
 
-    /** One pill per output: disabled, not configured, connecting…, connected. A word, not only a colour. */
+    /**
+     * One pill per output that is switched on; an output that is switched off is not shown at all.
+     * Connected is a normal pill. Without a connection the pill is greyed and its word says which
+     * case it is: not configured (no broker, say) or connecting…. A word, not only a colour.
+     */
     function renderOutputs(outputs) {
       const box = $("outputs");
-      const pills = (outputs || []).map(output => {
-        const [dot, word] =
-          !output.enabled ? ["", "disabled"] :
-          !output.active ? ["", "not configured"] :
-          output.connected ? ["ok", "connected"] : ["wait", "connecting…"];
-        const pill = el("span", "pill");
-        pill.append(el("span", "dot " + dot), el("span", "label", output.name), " ", el("span", "", word));
+      const pills = (outputs || []).filter(output => output.enabled).map(output => {
+        const connected = output.active && output.connected;
+        const word = connected ? "connected" : output.active ? "connecting…" : "not configured";
+        const pill = el("span", connected ? "pill" : "pill idle");
+        pill.append(el("span", connected ? "dot ok" : "dot"), el("span", "label", output.name), " ", el("span", "", word));
         return pill;
       });
       box.replaceChildren(...pills);
