@@ -169,6 +169,6 @@ The root `Dockerfile` builds a multi-stage, framework-dependent image.
 - **`workflow_dispatch`** → `:unstable`.
 - **Published GitHub release** → `:<version>` and `:latest`. `latest` only ever moves with a release.
 
-The version passed to the build is the release tag without a leading `v` (the run fails for a tag that is not a version), or `0.0.0-unstable.g<short commit>`.
+**A release tag is named `v<version>`** (`v1.1.0`); only the first release, `1.0.0`, has none. The version passed to the build is the release tag without the leading `v` (the run fails for a tag that is not a version), or `0.0.0-unstable.g<short commit>`. The image tag has no `v`: `:1.1.0`.
 
 **A new source project must be added in two places:** the `paths` list of the workflow and the restore layer of the `Dockerfile`. Otherwise its changes publish no image, or the restore layer misses it.
