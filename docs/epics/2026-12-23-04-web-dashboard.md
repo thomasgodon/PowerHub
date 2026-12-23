@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-23 |
-| Status | stories 1 to 3 built; story 4 proposed |
+| Status | built |
 | Needs | epic 2. Shows the MQTT status of epic 3 when that exists. |
 
 ## 1. Why
@@ -299,6 +299,11 @@ width was checked by narrowing the page inside a desktop window, not on a phone.
 
 **Tests.** None beyond the default-configuration test of epic 1, which now also pins the
 dashboard's defaults.
+
+**As built.** The README has a section of its own, "Dashboard", next to the one for MQTT; the
+configuration chapter points to it. `ReadmeDashboardTests` holds it against the code: the options
+table and its defaults against `DashboardOptions`, the table of addresses against the endpoints
+the hub maps.
 
 ## 6. Decisions
 

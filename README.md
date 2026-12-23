@@ -2,12 +2,13 @@
 
 PowerHub reads energy meters over Modbus and publishes their values on MQTT, with Home Assistant
 discovery. It runs as a small container next to an RS485-to-Ethernet gateway and needs nothing
-but the gateway's address, the meters' Modbus addresses and a broker.
+but the gateway's address, the meters' Modbus addresses and a broker. A page of its own shows
+every meter live.
 
-> **Status: under construction.** The project is being built in the steps described in
-> [`docs/epics/`](docs/epics/README.md). This version reads the configured meters and publishes
-> their values on MQTT with Home Assistant discovery, and shows them on its own dashboard. Until
-> the first release there is no `latest` image; `unstable` is built from `main`.
+> **Status: not released yet.** Everything specified in [`docs/epics/`](docs/epics/README.md) is
+> built: the hub reads the configured meters, publishes their values on MQTT with Home Assistant
+> discovery and shows them on its dashboard. Until the first release there is no `latest` image;
+> `unstable` is built from `main`.
 
 ## Supported meters
 
@@ -59,6 +60,9 @@ operating system).
 ```sh
 docker run -d --name powerhub --restart unless-stopped -p 8080:8080 ghcr.io/thomasgodon/powerhub:latest
 ```
+
+The [dashboard](#dashboard) is then at `http://<that machine>:8080`. It has no login: see
+"Keep it on a network you trust".
 
 Or with Compose: copy [`compose.example.yaml`](compose.example.yaml) to `compose.yaml`, adjust it
 and run `docker compose up -d`.
@@ -154,14 +158,7 @@ Section `MqttOptions`: see [Home Assistant over MQTT](#home-assistant-over-mqtt)
 
 ### Dashboard
 
-Section `DashboardOptions`. The hub serves a read-only page at `http://<host>:8080`: every line and meter, live.
-
-| Setting | Default | Meaning |
-|---|---|---|
-| `Enabled` | `true` | serve the dashboard. When `false` the hub listens on no port at all |
-| `Port` | `8080` | the port the hub listens on, on all interfaces; 1 to 65535 |
-
-The page has no login. Publish the port (`-p 8080:8080`) only on a network you trust.
+Section `DashboardOptions`: see [Dashboard](#dashboard).
 
 ### The gateway
 
@@ -224,6 +221,8 @@ What helps, most effective first: raise the baud rate of the line (on every mete
 gateway's serial side), spread the meters over two gateways, or accept a longer interval.
 
 ### When a meter is unavailable
+
+The [dashboard](#dashboard) and the log say the same things, in the same words.
 
 | What you see | Likely cause |
 |---|---|
@@ -422,6 +421,73 @@ them is a placeholder.
 A broker usually drops a message its access-control list does not allow without telling the
 sender. If the hub says it is connected and nothing arrives, compare the list with
 `TopicPrefix` and `DiscoveryPrefix`.
+
+## Dashboard
+
+The hub has a page of its own at `http://<the hub's machine>:8080`. It shows what the hub knows
+at this moment, which makes it the place to look while you set up lines and meters. It needs no
+broker and works with MQTT switched off.
+
+- **At the top:** the hub's version, the state of MQTT (*disabled*, *not configured*,
+  *connecting…* or *connected*) and whether the page itself is live.
+- **Per line:** the gateway's address, *connected* or the reason why not, and how long the last
+  round took against `PollInterval`, marked when the round does not fit (see
+  "Choosing `PollInterval`").
+- **Per meter:** its name, key, type and Modbus address; *available*, *unavailable* or *not
+  reached yet*; voltage, current, power and the energy counters in large; every other value under
+  "More values"; serial number, firmware and when it last answered.
+
+What the page will not do:
+
+- **Show a zero for something the hub does not know.** An unknown value is a dash.
+- **Show old numbers as if they were live.** A meter that stopped answering keeps its last values,
+  greyed out, with since when and why. When the page loses the hub, it says so and greys out
+  everything until the connection is back; it reconnects by itself.
+- **Ask another host for anything.** The page is one file that comes from the hub, so it works on
+  a network without internet access.
+
+It follows the light or dark setting of your system until you choose one with the button; the
+choice is remembered in that browser. It is usable on a phone.
+
+### Options
+
+Section `DashboardOptions`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Enabled` | `true` | serve the dashboard. When `false` the hub listens on no port at all |
+| `Port` | `8080` | the port the hub listens on, on all interfaces; 1 to 65535 |
+
+In a container `Port` is the port *inside* the container. Publish it with `-p 8080:8080` (Compose:
+`ports: ["8080:8080"]`); for another port on your machine change the left number
+(`-p 9000:8080`) and leave the option alone. Set `Port` itself when the container uses the host's
+network, or when the hub runs outside a container.
+
+### Keep it on a network you trust
+
+The page has **no login**. Nothing can be changed through it, but whoever reaches the port can
+read the meters' values and names and the gateways' addresses.
+
+- Publish the port only where you want it read: `-p 127.0.0.1:8080:8080` for this machine alone,
+  or the address of one network interface instead.
+- To protect it, put it behind the reverse proxy you already use for that. The live values are a
+  long-running response (Server-Sent Events): the proxy must not buffer it or cut it off after a
+  few seconds.
+- To do without it: `DashboardOptions__Enabled=false`. The hub then opens no port.
+
+### What is served
+
+| Address | What it is |
+|---|---|
+| `GET /` | the page |
+| `GET /events` | the hub's state as a stream of events, for the page |
+| `GET /api/snapshot` | the same state once, as JSON |
+
+Nothing else is served, and nothing accepts data.
+
+**`/api/snapshot` and `/events` are not an interface to build on.** They exist for the page, and
+their content changes with the page, in any release. To read the hub's values from another
+program, use [MQTT](#home-assistant-over-mqtt): its topics and keys are kept stable.
 
 ## Build from source
 
