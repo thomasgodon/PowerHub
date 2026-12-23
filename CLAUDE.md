@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A .NET 10 service that reads **energy meters over Modbus TCP** (meters on an RS485 line behind an RS485-to-Ethernet gateway) and publishes their values on **MQTT with Home Assistant discovery**, with a **read-only web dashboard**. It runs as a long-lived container; the image is built for `linux/amd64` and `linux/arm64`.
 
-The project is built in the steps specified in `docs/epics/` (start with `docs/epics/README.md`: the four epics, their order and the rules for every story). **Built so far: epic 1** (the solution, the image, the workflow) **and epic 2, stories 1 to 3** (configuration of lines and devices with validation, the reading model, the driver abstraction and the SDM120M driver). **Not built yet:** talking to a gateway, polling, availability (epic 2, stories 4 to 7), MQTT (epic 3), the dashboard (epic 4). When a story is built, update this file in the same change and describe what the code does.
+The project is built in the steps specified in `docs/epics/` (start with `docs/epics/README.md`: the four epics, their order and the rules for every story). **Built so far: epic 1** (the solution, the image, the workflow) **and epic 2, stories 1 to 4** (configuration of lines and devices with validation, the reading model, the driver abstraction and the SDM120M driver, the Modbus TCP line client). **Not built yet:** polling, availability (epic 2, stories 5 to 7), MQTT (epic 3), the dashboard (epic 4). When a story is built, update this file in the same change and describe what the code does.
 
 ## Rules that always apply
 
@@ -69,6 +69,15 @@ Builds and starts the hub's real wiring from the committed `appsettings.json` (c
 - Tests: `Sdm120mDriverTests` writes the register map out a **second time** on purpose and decodes every quantity from a block filled with address-derived values, so an off-by-one cannot hide; it includes the vendor document's own example (`43 66 33 34` → 230.2 V). `MeterDriverRegistryTests.Every_registered_driver_decodes_exactly_what_it_offers` runs over every driver the hub registers: a new driver is covered by it automatically, and still needs its own map test.
 
 > **Adding a meter type:** reference file in the skill first, then the driver and its registration, its map test, the README's supported-meters section. Later epics add: a catalogue row per new quantity (MQTT) and the dashboard.
+
+## Lines
+
+- **`ILineClient`** (application layer, `Lines/`) reads one `RegisterBlock` from a unit id and returns a `BlockReadResult`: `Success` with the bytes in wire order, `NoAnswer`, `DeviceException` (with its code) or `ConnectionFailed`, each failure with a short `Problem` text for a person. It throws only on cancellation and on defects. One client per line, used by one caller (not thread-safe); `ILineClientFactory` creates it from a `LineOptions`.
+- **`ModbusTcpLineClient`** (`PowerHub.Infrastructure/Modbus/`) is the implementation. `FluentModbusConnector` / `FluentModbusConnection` are the only code that touches FluentModbus, behind `IModbusConnector` / `IModbusConnection`. It connects on the first read.
+- **The connection is replaced after anything but a clean answer** (registers or an exception response with code 1 to 8). FluentModbus does not compare a response's transaction number and unit id with the request's, so on a re-used connection the late answer of a request that timed out would be taken for the next request's answer: one meter's values published as another's. Do not "optimise" this into keeping the connection after a timeout.
+- **Gateway exceptions 10 and 11 are `NoAnswer`**, not `DeviceException`: the gateway is saying that the meter stayed silent. An answer of the wrong length is `NoAnswer` as well.
+- The socket is opened by the hub (`TcpClient.ConnectAsync` with a host name, a 5 s limit and cancellation) and handed to the library with `Initialize`; the stream's read timeout is `ResponseTimeout`.
+- Tests: `ModbusTcpLineClientTests` runs the real library against **`FakeModbusServer`**, a Modbus TCP server on the loopback interface that a test scripts per request (registers, exception, silence, close) and can stop and start. It stands in for a gateway; it is not hardware.
 
 ## Configuration
 

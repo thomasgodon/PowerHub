@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-23 |
-| Status | stories 1 to 3 built; stories 4 to 7 proposed |
+| Status | stories 1 to 4 built; stories 5 to 7 proposed |
 | Needs | epic 1 |
 
 Register facts in this document come from `.claude/skills/power-meter-modbus/` (the meter:
@@ -303,14 +303,23 @@ Rounds that take too long:
   everything else sees a small interface (read a block of a table from a unit id, get bytes) and
   is tested against a fake.
 - Connect lazily, on the first round. Reconnect on failure with back-off: 1, 2, 4 … 30 seconds.
-- **After any transport failure the client object is thrown away and a new one is created.**
-  Disconnecting is not enough: the library's connected flag can still read true after the socket
-  has died, and every later request would then fail on the dead socket for ever.
+- **After anything but a clean answer the connection is thrown away and a new one is opened for
+  the next request.** A clean answer is the registers or an exception response. Two reasons:
+  - The library does not compare the transaction number and unit id of a response with those of
+    the request. On a connection where a request timed out, the late answer would be taken for
+    the answer to the next request, and one meter's values would be published as another's.
+    (The library also closes the socket itself when a read times out.)
+  - Disconnecting is not enough after a transport failure: the library's connected flag can
+    still read true after the socket has died, and every later request would fail on the dead
+    socket for ever.
 - While the connection is down all of the line's devices fail **without** waiting for a timeout
   each, and count towards "unavailable" as usual.
-- A timeout is a property of a device, not of the connection, when other devices on the line
-  still answer. The client is only replaced when the connection itself failed (refused, reset,
-  closed) or when no device on the line answered in a round.
+- A timeout is a property of a device, not of the line: the line is "down" only when the
+  connection cannot be opened or breaks, not when a device is silent.
+- **A gateway's own exception is not the device's answer.** Exception codes 10 (gateway path
+  unavailable) and 11 (gateway target device failed to respond) are how a Modbus TCP gateway
+  says that the meter stayed silent. They count as "no answer", not as an exception response.
+- An answer of the wrong length is "no answer" too, and replaces the connection.
 - Logging is by transition: one warning when a line goes down, one information message when it is
   back. Not one line per failed round.
 - Stopping the hub cancels the round in progress and closes the connection within a few seconds.
@@ -427,20 +436,20 @@ spaces, 33 characters, each accepted character class).
   id; returns the bytes in wire order or a typed failure (timeout, exception with its code,
   connection failure).
 - `PowerHub.Infrastructure`: the FluentModbus implementation, with the rules of 5.6: lazy connect,
-  replace the client after a transport failure, `ResponseTimeout`.
-- A fake line client for tests, scriptable per unit id and block.
+  a new connection after anything but a clean answer, `ResponseTimeout`.
 
 **Acceptance.**
 
-- Against a Modbus TCP simulator on the developer's machine, input and holding blocks are read
-  from two unit ids. (Manual. Not part of the test suite.)
-- After the simulator is stopped and started again the next round succeeds without a restart of
-  the hub.
+- Against a Modbus TCP server, input and holding blocks are read from two unit ids.
+- After the server is stopped and started again the line works without a restart of the hub.
 - Failures are distinguished: no answer, exception response, connection failure.
 
-**Tests.** The mapping from the library's exceptions to the typed failures. That a transport
-failure leads to a new client on the next call (through a small seam around client creation).
-Everything else about the connection is exercised in story 5 through the fake.
+**Tests.** With the real library against a fake Modbus TCP server on the loopback interface
+(`FakeModbusServer`; it stands in for a gateway, so this is not hardware): what goes on the wire,
+each kind of failure, a new connection after a timeout, a server that closes, restarts or is not
+there, cancellation. Through a small seam around connecting (`IModbusConnector`): the names of
+socket errors, and that an unexpected exception is thrown and replaces the connection. The fake
+line client and everything about rounds come with story 5.
 
 ### Story 5: polling and the meter board
 

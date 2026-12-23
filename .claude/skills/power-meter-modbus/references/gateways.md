@@ -75,8 +75,22 @@ long a poll takes.
 A request to a meter that is not there costs a full timeout, during which the line does nothing
 else. With several meters on a line one dead meter slows the others' updates by that much per
 poll. Two timeouts are in play: the gateway's own wait for the serial answer and the hub's wait
-for the TCP answer. The hub's must be the longer one, or it gives up on answers that are still on
-their way and the next request's answer is mistaken for the previous one's.
+for the TCP answer. The hub's should be the longer one, or it gives up on answers that are still
+on their way.
+
+A gateway that gives up on a meter either stays silent or answers with an exception of its own:
+code **10** (gateway path unavailable) or **11** (gateway target device failed to respond). Those
+two codes come from the gateway, not from the meter. They mean "the meter did not answer" and
+must not be read as "the meter is there and refused the request" (codes 1 to 8).
+
+A late answer is dangerous on a connection that is re-used: a Modbus TCP response carries the
+transaction number and unit id of its request, and a client that does not compare them takes the
+late answer for the answer to the *next* request, which may be for another meter.
+
+What PowerHub does (`PowerHub.Infrastructure/Modbus/ModbusTcpLineClient.cs`): after a timeout, or
+an answer that is not the expected length, it closes the connection and opens a new one for the
+next request, so a late answer has nowhere to arrive. Codes 10 and 11 count as "no answer"; an
+exception with a code from 1 to 8 counts as an answer and is reported per block.
 
 ## Example: a common serial server family
 

@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using PowerHub.Application.Lines;
 using PowerHub.Application.Meters;
 using PowerHub.Infrastructure.Meters.Eastron;
+using PowerHub.Infrastructure.Modbus;
 
 namespace PowerHub.Infrastructure.Extensions;
 
@@ -16,6 +18,10 @@ public static class ServiceCollectionExtensions
 
         // One line per supported meter type. The type name comes from the driver itself.
         services.AddSingleton<IMeterDriver, Sdm120mDriver>();
+
+        // Lines: Modbus TCP through FluentModbus.
+        services.AddSingleton<IModbusConnector, FluentModbusConnector>();
+        services.AddSingleton<ILineClientFactory, ModbusTcpLineClientFactory>();
 
         return services;
     }
