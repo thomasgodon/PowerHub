@@ -6,7 +6,7 @@ but the gateway's address, the meters' Modbus addresses and a broker.
 
 > **Status: under construction.** The project is being built in the steps described in
 > [`docs/epics/`](docs/epics/README.md). This version reads the configured meters and publishes
-> their values on MQTT with Home Assistant discovery; the dashboard follows. Until
+> their values on MQTT with Home Assistant discovery, and serves a first, plain version of its dashboard. Until
 > the first release there is no `latest` image; `unstable` is built from `main`.
 
 ## Supported meters
@@ -57,7 +57,7 @@ The image is built for `linux/amd64` and `linux/arm64` (for example a Raspberry 
 operating system).
 
 ```sh
-docker run -d --name powerhub --restart unless-stopped ghcr.io/thomasgodon/powerhub:latest
+docker run -d --name powerhub --restart unless-stopped -p 8080:8080 ghcr.io/thomasgodon/powerhub:latest
 ```
 
 Or with Compose: copy [`compose.example.yaml`](compose.example.yaml) to `compose.yaml`, adjust it
@@ -154,12 +154,14 @@ Section `MqttOptions`: see [Home Assistant over MQTT](#home-assistant-over-mqtt)
 
 ### Dashboard
 
-Section `DashboardOptions`. The page itself is not served yet in this version.
+Section `DashboardOptions`. The hub serves a read-only page at `http://<host>:8080` (in this version still a plain one).
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `Enabled` | `true` | serve the dashboard |
-| `Port` | `8080` | the port the hub will listen on; 1 to 65535 |
+| `Enabled` | `true` | serve the dashboard. When `false` the hub listens on no port at all |
+| `Port` | `8080` | the port the hub listens on, on all interfaces; 1 to 65535 |
+
+The page has no login. Publish the port (`-p 8080:8080`) only on a network you trust.
 
 ### The gateway
 

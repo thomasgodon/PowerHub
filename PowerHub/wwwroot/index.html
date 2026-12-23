@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PowerHub</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 1.5rem; }
+  pre { white-space: pre-wrap; word-break: break-word; }
+</style>
+</head>
+<body>
+<h1>PowerHub</h1>
+<p id="status">Connecting…</p>
+<pre id="snapshot"></pre>
+<script>
+  // A stand-in until the real page: the live snapshot as text.
+  const status = document.getElementById("status");
+  const snapshot = document.getElementById("snapshot");
+  const events = new EventSource("events");
+  events.onopen = () => { status.textContent = "Live"; };
+  events.onerror = () => { status.textContent = "Connection to the hub lost. Reconnecting…"; };
+  events.onmessage = event => { snapshot.textContent = JSON.stringify(JSON.parse(event.data), null, 2); };
+</script>
+</body>
+</html>

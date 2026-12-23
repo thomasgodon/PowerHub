@@ -37,8 +37,13 @@ COPY --from=build /app/publish .
 ENV DOTNET_ENVIRONMENT=Production
 
 # Clear the base image's default ASPNETCORE_HTTP_PORTS=8080. The hub decides itself whether and
-# where it listens; leaving this set would only produce a misleading warning at start.
+# where it listens (DashboardOptions); leaving this set would only produce a misleading warning
+# at start.
 ENV ASPNETCORE_HTTP_PORTS=
+
+# The dashboard's default port (DashboardOptions__Port). Documentation only: publish it with
+# `-p 8080:8080`, and change the mapping when you change the option.
+EXPOSE 8080
 
 # Override configuration at `docker run` time with environment variables, using .NET's `__`
 # section separator, for example:

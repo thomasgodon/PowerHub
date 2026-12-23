@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-23 |
-| Status | story 1 built; stories 2 to 4 proposed |
+| Status | stories 1 and 2 built; stories 3 and 4 proposed |
 | Needs | epic 2. Shows the MQTT status of epic 3 when that exists. |
 
 ## 1. Why
@@ -178,6 +178,10 @@ Behaviour:
 - The options are read before the host is built, because whether to bind a port is decided then.
 - The page and the stream are served by the same process as the polling. Serving a client never
   runs on a poll loop's thread.
+- The page is embedded in the hub's assembly and served from memory, not read from a `wwwroot`
+  folder at run time: it is there whatever the working directory is. Its response carries a
+  Content-Security-Policy that lets the browser itself refuse any request to another host.
+- An open event stream ends when the hub stops, so a browser tab does not hold a shutdown up.
 
 ## 5. Stories
 

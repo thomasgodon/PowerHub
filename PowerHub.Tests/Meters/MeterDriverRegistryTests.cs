@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using PowerHub.Application.Meters;
 using PowerHub.Domain;
@@ -51,6 +52,7 @@ public class MeterDriverRegistryTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.Configuration.Sources.Clear();
+        builder.WebHost.UseTestServer(); // no test opens a port
         await using var app = PowerHubHost.Build(builder);
 
         var drivers = app.Services.GetServices<IMeterDriver>().ToArray();
@@ -81,6 +83,7 @@ public class MeterDriverRegistryTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.Configuration.Sources.Clear();
+        builder.WebHost.UseTestServer(); // no test opens a port
         await using var app = PowerHubHost.Build(builder);
 
         var registry = app.Services.GetRequiredService<IMeterDriverRegistry>();

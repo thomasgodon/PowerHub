@@ -37,6 +37,8 @@ services:
     restart: unless-stopped
     depends_on:
       - mosquitto
+    ports:
+      - "8080:8080"   # the dashboard; read-only, no login: for a network you trust
     environment:
       TZ: Etc/UTC
       # The broker's service name. The hub cannot tell that this is the same machine, so it

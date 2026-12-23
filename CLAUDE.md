@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A .NET 10 service that reads **energy meters over Modbus TCP** (meters on an RS485 line behind an RS485-to-Ethernet gateway) and publishes their values on **MQTT with Home Assistant discovery**, with a **read-only web dashboard**. It runs as a long-lived container; the image is built for `linux/amd64` and `linux/arm64`.
 
-The project is built in the steps specified in `docs/epics/` (start with `docs/epics/README.md`: the four epics, their order and the rules for every story). **Built so far: epic 1** (the solution, the image, the workflow) **and epic 2** (configuration of lines and devices with validation, the reading model, the driver abstraction and the SDM120M driver, the Modbus TCP line client, polling and the meter board, availability and identification, fast and slow blocks) **and epic 3** (MQTT: options, topics, last will, reconnecting; the quantity catalogue and the state document; availability and state per device; Home Assistant discovery; the README's MQTT section and the examples). **and epic 4, story 1** (the dashboard's snapshot and its feed; the shared quantity catalogue). **Not built yet:** the rest of the dashboard (epic 4, stories 2 to 4: the endpoints and the listening port, the page, the documentation). When a story is built, update this file in the same change and describe what the code does.
+The project is built in the steps specified in `docs/epics/` (start with `docs/epics/README.md`: the four epics, their order and the rules for every story). **Built so far: epic 1** (the solution, the image, the workflow) **and epic 2** (configuration of lines and devices with validation, the reading model, the driver abstraction and the SDM120M driver, the Modbus TCP line client, polling and the meter board, availability and identification, fast and slow blocks) **and epic 3** (MQTT: options, topics, last will, reconnecting; the quantity catalogue and the state document; availability and state per device; Home Assistant discovery; the README's MQTT section and the examples). **and epic 4, stories 1 and 2** (the dashboard's snapshot and its feed; the shared quantity catalogue; the listening port and the three endpoints, with a stand-in page). **Not built yet:** the rest of the dashboard (epic 4, stories 3 and 4: the page, the documentation). When a story is built, update this file in the same change and describe what the code does.
 
 ## Rules that always apply
 
@@ -38,7 +38,7 @@ Four projects and a test project. Dependency direction is **Domain ← Applicati
 - **`PowerHub.Domain`** — what a meter and a reading are: `MeterQuantity` (+ its `MeterUnit`), `MeterReading`, `MeterIdentity`, `MeterKey`. No package or project references.
 - **`PowerHub.Application`** — the options (`Options/`), the driver port and registry (`Meters/`), the line client port (`Lines/`), the meter board (`Board/`), polling (`Polling/`), the quantity catalogue (`Quantities/`), the dashboard's snapshot and feed (`Dashboard/`) and what an output says about itself (`Outputs/`). References the domain only. Holds `HubVersion`.
 - **`PowerHub.Infrastructure`** — the adapters: the meter drivers (`Meters/<vendor>/`), Modbus TCP (`Modbus/`), MQTT (`Mqtt/`). The only project that references their libraries.
-- **`PowerHub`** — the host and composition root (`Microsoft.NET.Sdk.Web`): `Program.cs`, `PowerHubHost`, `appsettings.json`, later the dashboard's endpoints and page.
+- **`PowerHub`** — the host and composition root (`Microsoft.NET.Sdk.Web`): `Program.cs`, `PowerHubHost`, `appsettings.json`, the dashboard's endpoints (`Dashboard/`) and page (`wwwroot/index.html`).
 - **`PowerHub.Tests`** — xUnit. Hand-written fakes; **no mocking library**.
 
 Conventions:
@@ -53,7 +53,12 @@ Conventions:
 
 ### Listening on a port
 
-The host is a web application so that the dashboard (epic 4) can be served by Kestrel. Until then, and later whenever the dashboard is disabled, the hub must open **no** port. `PowerHubHost` registers `NoListeningServer` as the `IServer`, after the builder's own Kestrel registration, so it is the server the host starts. An empty URL list is not enough: Kestrel without an address binds its default port. `DefaultConfigurationTests.The_hub_listens_on_no_port` guards it.
+The host is a web application: the dashboard is served by Kestrel. `PowerHubHost.Build` reads `DashboardOptions` from the configuration before the provider exists and decides:
+
+- **Enabled:** `ConfigureKestrel` with `ListenAnyIP(Port)`. The port comes from the option and from nothing else (not from `ASPNETCORE_URLS`; the image clears the base image's `ASPNETCORE_HTTP_PORTS`). The endpoints are mapped and `Dashboard listening on http://*:<port>` is logged once the host has started.
+- **Disabled:** the hub must open **no** port. `NoListeningServer` is registered as the `IServer`, after the builder's own Kestrel registration, so it is the server the host starts. An empty URL list is not enough: Kestrel without an address binds its default port. No endpoint is mapped. `DefaultConfigurationTests.With_the_dashboard_switched_off_the_hub_listens_on_no_port` and `DashboardEndpointTests.Switched_off_…` guard it.
+
+**No test opens a port to the network.** Every test builder calls `builder.WebHost.UseTestServer()` (the in-memory server of `Microsoft.AspNetCore.TestHost`; `app.GetTestClient()`), which replaces Kestrel because it is registered last. The few tests about the port itself use the internal overload `PowerHubHost.Build(builder, listenOn: IPAddress.Loopback)` with a free port; the hub itself always listens on every interface. A test that builds the hub from a plain builder **and starts it** would bind port 8080 for real: do not write one.
 
 ### `DefaultConfigurationTests`
 
@@ -128,7 +133,9 @@ The design is `docs/epics/2026-12-23-04-web-dashboard.md`, section 4. Data flow:
 - **`DashboardFeed`** is the board observer (it only sets a flag) and the `IDashboardFeed` the host serves from (`Latest`: built at that moment; `Subscribe`: a listener that gets the current snapshot at once). `Tick()` publishes one snapshot when something changed since the last one (the board, or an output's status, which is compared because outputs announce nothing) or when `KeepAliveInterval` (5 s) has passed. **With no listener nothing is built.** `DashboardService` calls `Tick` every `TickInterval` (250 ms): that cadence is the rate limit.
 - **`SnapshotBroadcaster`**: a bounded queue (`QueueLength` 4, drop-oldest) per listener; publishing never waits. A slow browser gets fewer snapshots and loses nothing, because a snapshot is the whole state.
 - **Switched off** (`DashboardOptions.Enabled=false`): the host does not call `AddDashboard()`, so there is no observer, no service and no `IDashboardFeed`. `DashboardOptions` is read in `PowerHubHost.Build` from the configuration, before the provider exists, because what is registered depends on it; its validator (`Port` 1 to 65535 when enabled) runs at start like the installation's.
-- Tests: `DashboardRig` (tests, `Fakes/`) is the feed on the real board with the real SDM120M type, a fake clock and a `FakeOutputStatus`; tests call `Feed.Tick()` themselves.
+- **The endpoints** (`PowerHub/Dashboard/DashboardEndpoints.cs`, host): `GET /` (the page), `GET /api/snapshot` (`IDashboardFeed.Latest`), `GET /events` (Server-Sent Events: `retry: 2000`, then one `data: <json>` frame per snapshot from the listener's own subscription). Nothing else is mapped and nothing accepts a body. The stream also ends on `ApplicationStopping`, so an open page does not hold a shutdown up. A snapshot is one line of JSON, which is what makes it one `data:` line.
+- **The page is embedded in the assembly** (`wwwroot/index.html` as the resource `PowerHub.wwwroot.index.html`, see the project file) and served from memory with a Content-Security-Policy that allows its own inline style and script and requests to the hub it came from, nothing else. No static-file middleware, no loose file: the page is there whatever the working directory is.
+- Tests: `DashboardRig` (tests, `Fakes/`) is the feed on the real board with the real SDM120M type, a fake clock and a `FakeOutputStatus`; tests call `Feed.Tick()` themselves. `DashboardEndpointTests` goes through the hub's real wiring with the test server; `HubEndToEndTests` reads a meter's values back from `/api/snapshot`.
 
 ## Configuration
 

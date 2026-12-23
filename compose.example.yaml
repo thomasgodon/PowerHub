@@ -29,9 +29,15 @@ services:
     image: ghcr.io/thomasgodon/powerhub:latest   # or :unstable for the newest build of main
     container_name: powerhub
     restart: unless-stopped
+    ports:
+      # The dashboard: http://<this machine>:8080. It is read-only and has no login: publish
+      # the port on a network you trust, or leave this out and set DashboardOptions__Enabled
+      # to "false".
+      - "8080:8080"
     environment:
       TZ: Etc/UTC
       # MqttOptions__Host: mqtt.example.com
+      # DashboardOptions__Enabled: "false"
     volumes:
       # appsettings.<environment>.json is read on top of the image's own appsettings.json;
       # the image runs in the Production environment.

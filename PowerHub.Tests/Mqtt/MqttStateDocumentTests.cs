@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using PowerHub.Application.Meters;
 using PowerHub.Domain;
@@ -215,6 +216,7 @@ public class MqttStateDocumentTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.Configuration.Sources.Clear();
+        builder.WebHost.UseTestServer(); // no test opens a port
         await using var app = PowerHubHost.Build(builder);
 
         foreach (var driver in app.Services.GetServices<IMeterDriver>())

@@ -1,14 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <!--
-    The host and composition root. A web project from the start: the dashboard needs Kestrel, and
-    changing the SDK later would change the runtime image. Until there is a dashboard it listens
-    on no port (see PowerHubHost).
+    The host and composition root. A web project: the dashboard is served by Kestrel. With the
+    dashboard switched off it listens on no port (see PowerHubHost).
   -->
 
   <ItemGroup>
     <ProjectReference Include="..\PowerHub.Application\PowerHub.Application.csproj" />
     <ProjectReference Include="..\PowerHub.Infrastructure\PowerHub.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <!--
+    The dashboard's page is embedded in the assembly and served from memory (DashboardEndpoints):
+    it is there whatever the working directory is. Not also copied as a loose file.
+  -->
+  <ItemGroup>
+    <Content Remove="wwwroot\**" />
+    <EmbeddedResource Include="wwwroot\index.html" LogicalName="PowerHub.wwwroot.index.html" />
   </ItemGroup>
 
   <ItemGroup>

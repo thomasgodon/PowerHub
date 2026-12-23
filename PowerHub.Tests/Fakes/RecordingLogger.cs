@@ -54,6 +54,16 @@ internal class RecordingLogger : ILogger
 
 internal sealed class RecordingLogger<T> : RecordingLogger, ILogger<T>;
 
+/// <summary>Sends everything a host logs, whatever the category, to one <see cref="RecordingLogger"/>.</summary>
+internal sealed class RecordingLoggerProvider(RecordingLogger log) : ILoggerProvider
+{
+    public ILogger CreateLogger(string categoryName) => log;
+
+    public void Dispose()
+    {
+    }
+}
+
 /// <summary>A typed logger that writes to a shared <see cref="RecordingLogger"/>: one log for several classes.</summary>
 internal sealed class SharedLogger<T>(RecordingLogger log) : ILogger<T>
 {

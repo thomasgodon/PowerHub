@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PowerHub.Application;
@@ -26,6 +27,7 @@ public class HubEndToEndTests
 
         var builder = WebApplication.CreateBuilder();
         builder.Configuration.Sources.Clear();
+        builder.WebHost.UseTestServer(); // no test opens a port
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["PowerHubOptions:Lines:0:Name"] = "line1",
@@ -73,6 +75,19 @@ public class HubEndToEndTests
 
             Assert.True(board.Lines[0].Connected);
             Assert.Equal(1, gateway.Connections);
+
+            // And the dashboard shows it.
+            using var client = app.GetTestClient();
+            var snapshot = JsonNode.Parse(await client.GetStringAsync("/api/snapshot"))!;
+            var line = snapshot["lines"]![0]!;
+            var device = line["devices"]![0]!;
+            Assert.True(line["connected"]!.GetValue<bool>());
+            Assert.Equal("Meter 1", device["name"]!.GetValue<string>());
+            Assert.True(device["available"]!.GetValue<bool>());
+            Assert.Equal((0x3000 + 5).ToString(), device["serialNumber"]!.GetValue<string>());
+            Assert.Equal("010A", device["firmware"]!.GetValue<string>());
+            Assert.Equal(230.2, device["values"]!.AsArray().Single(value => value!["key"]!.GetValue<string>() == "voltage")!["value"]!.GetValue<double>());
+            Assert.Equal(1250, device["values"]!.AsArray().Single(value => value!["key"]!.GetValue<string>() == "import_reactive_energy")!["value"]!.GetValue<double>());
         }
         finally
         {
@@ -88,6 +103,7 @@ public class HubEndToEndTests
 
         var builder = WebApplication.CreateBuilder();
         builder.Configuration.Sources.Clear();
+        builder.WebHost.UseTestServer(); // no test opens a port
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["PowerHubOptions:Lines:0:Name"] = "line1",

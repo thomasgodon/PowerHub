@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -57,9 +58,12 @@ public class DefaultConfigurationTests
     }
 
     [Fact]
-    public async Task The_hub_listens_on_no_port()
+    public async Task With_the_dashboard_switched_off_the_hub_listens_on_no_port()
     {
-        var builder = NewBuilder();
+        // Without the test server of NewBuilder: this is about the server the hub itself chooses.
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration.Sources.Clear();
+        builder.Configuration.AddInMemoryCollection([KeyValuePair.Create<string, string?>("DashboardOptions:Enabled", "false")]);
 
         await using var app = PowerHubHost.Build(builder);
 
@@ -67,6 +71,22 @@ public class DefaultConfigurationTests
 
         // No address feature either: the host has nothing to report as "listening on".
         Assert.Null(app.Services.GetRequiredService<IServer>().Features.Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>());
+
+        // And starting it opens nothing.
+        await app.StartAsync();
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task By_default_the_dashboard_is_served_by_kestrel()
+    {
+        // Built, not started: a test does not open the default port.
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration.Sources.Clear();
+
+        await using var app = PowerHubHost.Build(builder);
+
+        Assert.Contains("Kestrel", app.Services.GetRequiredService<IServer>().GetType().Name);
     }
 
     [Theory]
@@ -139,6 +159,7 @@ public class DefaultConfigurationTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.Configuration.Sources.Clear();
+        builder.WebHost.UseTestServer(); // no test opens a port
         return builder;
     }
 }

@@ -15,6 +15,8 @@ services:
     image: ghcr.io/thomasgodon/powerhub:latest
     container_name: powerhub
     restart: unless-stopped
+    ports:
+      - "8080:8080"   # the dashboard; read-only, no login: for a network you trust
     environment:
       TZ: Etc/UTC
       MqttOptions__Host: mqtt.example.com
