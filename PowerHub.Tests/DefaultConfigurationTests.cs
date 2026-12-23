@@ -2,6 +2,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using PowerHub.Application.Outputs;
+using PowerHub.Infrastructure.Mqtt;
 
 namespace PowerHub.Tests;
 
@@ -62,6 +65,52 @@ public class DefaultConfigurationTests
 
         // No address feature either: the host has nothing to report as "listening on".
         Assert.Null(app.Services.GetRequiredService<IServer>().Features.Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Mqtt_is_on_and_inactive_until_a_broker_is_given(bool fromTheCommittedFile)
+    {
+        var builder = NewBuilder();
+        if (fromTheCommittedFile)
+        {
+            builder.Configuration.AddJsonFile(CommittedSettings, optional: false);
+        }
+
+        await using var app = PowerHubHost.Build(builder);
+
+        var options = app.Services.GetRequiredService<IOptions<MqttOptions>>().Value;
+        Assert.True(options.Enabled);
+        Assert.False(options.IsActive);
+        Assert.Equal(1883, options.EffectivePort);
+        Assert.Equal("powerhub", options.EffectiveTopicPrefix);
+        Assert.Equal("powerhub", options.EffectiveClientId);
+        Assert.Equal("homeassistant", options.EffectiveDiscoveryPrefix);
+        Assert.True(options.DiscoveryEnabled);
+        Assert.False(options.UseTls);
+        Assert.False(options.AllowUntrustedCertificates);
+        Assert.Equal(TimeSpan.FromSeconds(1), options.MinPublishInterval);
+        Assert.Equal(TimeSpan.FromMinutes(1), options.HeartbeatInterval);
+
+        var output = Assert.Single(app.Services.GetServices<IOutputStatus>());
+        Assert.Equal("MQTT", output.Name);
+        Assert.True(output.Enabled);
+        Assert.False(output.Active);
+        Assert.False(output.Connected);
+    }
+
+    [Fact]
+    public async Task A_broker_host_from_the_environment_makes_mqtt_active()
+    {
+        var builder = NewBuilder();
+        builder.Configuration.AddJsonFile(CommittedSettings, optional: false);
+        builder.Configuration.AddInMemoryCollection([KeyValuePair.Create<string, string?>("MqttOptions:Host", "mqtt.example.com")]);
+
+        await using var app = PowerHubHost.Build(builder);
+
+        Assert.True(app.Services.GetRequiredService<IOptions<MqttOptions>>().Value.IsActive);
+        Assert.True(Assert.Single(app.Services.GetServices<IOutputStatus>()).Active);
     }
 
     /// <summary>A builder that reads no file, no environment variable and no argument of its own.</summary>

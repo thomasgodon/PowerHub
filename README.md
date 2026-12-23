@@ -5,8 +5,8 @@ discovery. It runs as a small container next to an RS485-to-Ethernet gateway and
 but the gateway's address, the meters' Modbus addresses and a broker.
 
 > **Status: under construction.** The project is being built in the steps described in
-> [`docs/epics/`](docs/epics/README.md). This version reads the configured meters and keeps their
-> values in memory, but does not publish them anywhere yet: MQTT and the dashboard follow. Until
+> [`docs/epics/`](docs/epics/README.md). This version reads the configured meters and connects
+> to an MQTT broker, but does not publish the values yet: that and the dashboard follow. Until
 > the first release there is no `latest` image; `unstable` is built from `main`.
 
 ## Supported meters
@@ -147,6 +147,40 @@ PowerHub cannot start: the configuration is not valid.
 from 0: `PowerHubOptions__Lines__0__Devices__1__UnitId=2`. Values from the environment and from
 a file are merged *by position*, which gets confusing quickly. For anything beyond a single line,
 put the lines in a configuration file and mount it (the Compose example shows how).
+
+### MQTT
+
+Section `MqttOptions`. MQTT is on by default and does nothing until it has a broker: giving
+`MqttOptions__Host` is enough.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Enabled` | `true` | switch for the whole MQTT output |
+| `Host` | none | the broker. Without it the hub runs without MQTT and says so once in its log |
+| `Port` | `1883`, or `8883` with `UseTls` | |
+| `Username`, `Password` | none | the password is never written to the log |
+| `UseTls` | `false` | encrypt the connection; the broker's certificate is always checked |
+| `CaCertificatePath` | none | a private CA to trust (a PEM or DER file), for a broker with a self-signed certificate |
+| `AllowUntrustedCertificates` | `false` | last resort: encrypts, but no longer proves who the broker is |
+| `ClientId` | the topic prefix | must be unique on the broker |
+| `TopicPrefix` | `powerhub` | the first part of every topic |
+| `DiscoveryEnabled` | `true` | publish Home Assistant discovery |
+| `DiscoveryPrefix` | `homeassistant` | |
+| `MinPublishInterval` | `00:00:01` | a meter's values are never published more often than this |
+| `HeartbeatInterval` | `00:01:00` | a meter's values are published at least this often, also unchanged |
+
+- **Two hubs on one broker need two topic prefixes** (and with them two client ids). Two clients
+  with the same id disconnect each other in a loop. Anything that is not your real installation,
+  such as a hub you try something with, gets its own prefix too: with the default prefix it would
+  write its values into the real one's topics.
+- **A broker that is down never slows the hub down.** The meters are read as usual; the hub
+  tries the broker again after 1, 2, 4, 8, 16 and then every 30 seconds, and says once that it
+  is down and once that it is back.
+- **`<TopicPrefix>/status`** is `online` while the hub is connected and `offline` otherwise,
+  retained. `offline` is also the hub's last will: the broker publishes it when the hub
+  disappears without saying goodbye.
+- **A password without TLS** is sent readable to the broker. The hub warns once when that broker
+  is another machine than its own (`localhost`, a loopback address, `host.docker.internal`).
 
 ### The gateway
 

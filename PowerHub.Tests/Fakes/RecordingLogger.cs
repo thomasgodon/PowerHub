@@ -53,3 +53,16 @@ internal class RecordingLogger : ILogger
 }
 
 internal sealed class RecordingLogger<T> : RecordingLogger, ILogger<T>;
+
+/// <summary>A typed logger that writes to a shared <see cref="RecordingLogger"/>: one log for several classes.</summary>
+internal sealed class SharedLogger<T>(RecordingLogger log) : ILogger<T>
+{
+    public IDisposable? BeginScope<TState>(TState state)
+        where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(
+        LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        => log.Log(logLevel, eventId, state, exception, formatter);
+}

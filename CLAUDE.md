@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A .NET 10 service that reads **energy meters over Modbus TCP** (meters on an RS485 line behind an RS485-to-Ethernet gateway) and publishes their values on **MQTT with Home Assistant discovery**, with a **read-only web dashboard**. It runs as a long-lived container; the image is built for `linux/amd64` and `linux/arm64`.
 
-The project is built in the steps specified in `docs/epics/` (start with `docs/epics/README.md`: the four epics, their order and the rules for every story). **Built so far: epic 1** (the solution, the image, the workflow) **and epic 2** (configuration of lines and devices with validation, the reading model, the driver abstraction and the SDM120M driver, the Modbus TCP line client, polling and the meter board, availability and identification, fast and slow blocks). **Not built yet:** MQTT (epic 3), the dashboard (epic 4). When a story is built, update this file in the same change and describe what the code does.
+The project is built in the steps specified in `docs/epics/` (start with `docs/epics/README.md`: the four epics, their order and the rules for every story). **Built so far: epic 1** (the solution, the image, the workflow) **and epic 2** (configuration of lines and devices with validation, the reading model, the driver abstraction and the SDM120M driver, the Modbus TCP line client, polling and the meter board, availability and identification, fast and slow blocks) **and epic 3, story 1** (the MQTT connection: options, topics, last will, reconnecting; nothing but `P/status` is published yet). **Not built yet:** the rest of MQTT (epic 3, stories 2 to 5: the state document, availability and publishing, Home Assistant discovery, the documentation), the dashboard (epic 4). When a story is built, update this file in the same change and describe what the code does.
 
 ## Rules that always apply
 
@@ -36,8 +36,8 @@ No linter is configured: `dotnet build` and `dotnet test` are the verification s
 Four projects and a test project. Dependency direction is **Domain ← Application ← Infrastructure ← Host**; `LayeringTests` fails, by name, on a reference against it and on an adapter library in an inner layer.
 
 - **`PowerHub.Domain`** — what a meter and a reading are: `MeterQuantity` (+ its `MeterUnit`), `MeterReading`, `MeterIdentity`, `MeterKey`. No package or project references.
-- **`PowerHub.Application`** — the options (`Options/`), the driver port and registry (`Meters/`), the line client port (`Lines/`), the meter board (`Board/`) and polling (`Polling/`). References the domain only. Holds `HubVersion`.
-- **`PowerHub.Infrastructure`** — the adapters: the meter drivers (`Meters/<vendor>/`), later Modbus and MQTT. The only project that references their libraries.
+- **`PowerHub.Application`** — the options (`Options/`), the driver port and registry (`Meters/`), the line client port (`Lines/`), the meter board (`Board/`), polling (`Polling/`) and what an output says about itself (`Outputs/`). References the domain only. Holds `HubVersion`.
+- **`PowerHub.Infrastructure`** — the adapters: the meter drivers (`Meters/<vendor>/`), Modbus TCP (`Modbus/`), MQTT (`Mqtt/`). The only project that references their libraries.
 - **`PowerHub`** — the host and composition root (`Microsoft.NET.Sdk.Web`): `Program.cs`, `PowerHubHost`, `appsettings.json`, later the dashboard's endpoints and page.
 - **`PowerHub.Tests`** — xUnit. Hand-written fakes; **no mocking library**.
 
@@ -100,6 +100,18 @@ Data flow: **options → `HubLayout` → one `LinePoller` per line → `MeterBoa
   - line down / back up is logged by transition; `OverrunMonitor` reports rounds that *keep* overrunning, once.
 - **`PollingService`** (a `BackgroundService`) creates the pollers and their line clients in `StartAsync` and runs each poller on its own task. A line without enabled devices gets no client. No line at all: one warning, and the hub keeps running.
 - **Testing polling.** `PollingRig` (tests, `Fakes/`) is one line with `FakeMeterDriver` meters, a `FakeLineClient`, a `FakeTimeProvider`, the real board and the real poller. The fake line advances the fake clock itself (an answer takes `AnswerTime`, silence takes `Timeout`), so `rig.Round()` runs synchronously and every moment is exact. **The rig's `SlowPollInterval` defaults to its `PollInterval`** (every block every round, unlike the hub's default), so a test about something else is free of the fast and slow rhythm; pass `slowPollInterval` to test the rhythm. Assert on `rig.Client.Trace` (`"1:A"` = unit 1, block A) and on request times. Tests that need the running loop (`PollingServiceTests`) use real threads and `Eventually.Holds`, and assert what happens, not when. `HubEndToEndTests` runs the whole hub against `FakeModbusServer` on a real clock.
+
+## MQTT
+
+Everything is in `PowerHub.Infrastructure/Mqtt/`; the contract (topics, payloads, options) is `docs/epics/2026-12-23-03-mqtt-home-assistant.md`, section 4. Data flow: **board → `MqttOutput` (a note per device) → wake → `MqttPublisherService` → `MqttSession` → `IMqttConnection`**.
+
+- **MQTT never blocks a poll.** `MqttOutput` is the board observer: it stores the newest `MeterState` per device and when its newest reading arrived (one slot per device, no queue), sets the `WakeSignal` and returns. It is also the `IOutputStatus` (application layer, `Outputs/`) that the dashboard shows: enabled, active (enabled **and** a host), connected.
+- **`MqttPublisherService`** owns the connection: connects with the last will (`P/status` = `offline`, retained), runs one `MqttSession` per connection, reconnects after `MqttBackoff` (1, 2, 4, 8, 16, 30 s), says `offline` and disconnects on shutdown (bounded, never throws). An outage is logged once, not per attempt. Disabled → one information line; no host → one warning; an unreadable CA file → one error; in each case the rest of the hub runs.
+- **`MqttSession`** is what the hub does on one connection. It has no thread and no timer: the service calls it (`StartAsync`, `HandleMessageAsync`, `TickAsync`, `StopAsync`), one call at a time, at least every `TickInterval` (250 ms). A new session per connection means "already sent" starts empty after a reconnect.
+- **`IMqttConnection`** is the hub's own slice of an MQTT client. **`MqttNetConnection` is the only class that references MQTTnet.** It turns a refused connect (the library returns a result code, it does not throw) into an exception.
+- **The password is never logged.** The broker is logged as `MqttConnectSettings.ToString()`, written by hand, and only as text. `MqttPublisherServiceTests.No_log_message_contains_the_password` guards it.
+- TLS: `MqttCertificates.IsTrusted` decides (system store, or the private CA of `CaCertificatePath`; the host name is checked in both cases; only `AllowUntrustedCertificates` skips). `MqttSecurityCheck` warns once when a password would cross the network unencrypted.
+- Tests: pure functions directly; the session and the service against `FakeMqttConnection` and a fake clock through `MqttHarness` (real board, real SDM120M type; `Answer(meter, values)` stores a reading as a poll loop would). `MqttNetConnectionTests` runs the real library against `LoopbackMqttBroker`, a broker inside the test process (the `MQTTnet.Server` package, test project only): last will, retain and QoS, credentials, TLS trust. It is not a broker anyone has to install.
 
 ## Configuration
 

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-23 |
-| Status | proposed |
+| Status | story 1 built; stories 2 to 5 proposed |
 | Needs | epic 2 |
 
 ## 1. Why
