@@ -7,7 +7,7 @@ namespace PowerHub.Tests.Meters;
 
 /// <summary>
 /// The SDM120M register map, checked against Eastron's "SDM120 Modbus Protocol Implementation
-/// V2.4" (see the skill's <c>references/eastron-sdm120m.md</c>). The addresses in
+/// V2.4" (see the <c>power-meter-modbus</c> skill's <c>references/eastron-sdm120m.md</c>). The addresses in
 /// <see cref="Map"/> are written out here a second time on purpose: a typo in the driver must not
 /// be able to hide behind the same typo in its test.
 /// </summary>

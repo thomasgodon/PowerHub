@@ -6,9 +6,11 @@
 | Status | built |
 | Needs | epic 1 |
 
-Register facts in this document come from `.claude/skills/power-meter-modbus/` (the meter:
-`references/eastron-sdm120m.md`; the gateway: `references/gateways.md`). Where this document and
-the skill disagree, the skill is right and this document is corrected.
+Register facts in this document come from the `power-meter-modbus` skill (the meter:
+`references/eastron-sdm120m.md`; the gateway: `references/gateways.md`). The skill was written in
+this repository and has since moved to `thomasgodon/claude-skills`
+(`plugins/power-meter-modbus/`). Where this document and the skill disagree, the skill is right
+and this document is corrected.
 
 ## 1. Why
 

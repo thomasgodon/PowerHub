@@ -7,9 +7,10 @@ namespace PowerHub.Infrastructure.Meters.Eastron;
 
 /// <summary>
 /// Eastron SDM120 Modbus: a single-phase meter. Every address, format and unit here comes from
-/// Eastron's "SDM120 Modbus Protocol Implementation V2.4" by way of
-/// <c>.claude/skills/power-meter-modbus/references/eastron-sdm120m.md</c>. Keep the two in step:
-/// a register is added to both in the same change.
+/// Eastron's "SDM120 Modbus Protocol Implementation V2.4" by way of the
+/// <c>power-meter-modbus</c> skill's <c>references/eastron-sdm120m.md</c> (the skill is in the
+/// repository <c>thomasgodon/claude-skills</c>). Keep the two in step: a register is added to
+/// both.
 /// <para>
 /// Measurements are input registers holding 32-bit IEEE 754 floats, two registers each,
 /// big-endian with the high word first. A request must start at an even address and ask for an

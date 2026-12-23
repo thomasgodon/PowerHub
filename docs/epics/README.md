@@ -28,9 +28,9 @@ named `1.0.0`; the workflow of epic 1 does the rest.
 - **This repository is public.** Documentation, examples, tests and comments describe the product
   for any user. No real host names, addresses, serial numbers, credentials or site layouts: use
   `gateway.example.lan`, `mqtt.example.com` and made-up meter keys such as `meter1`.
-- **Register addresses come from the vendor's document**, through
-  `.claude/skills/power-meter-modbus/`. A register in code that is not in the skill's reference
-  file is a defect in one of the two.
+- **Register addresses come from the vendor's document**, through the `power-meter-modbus` skill
+  (in `thomasgodon/claude-skills`, `plugins/power-meter-modbus/`; it started in this repository).
+  A register in code that is not in the skill's reference file is a defect in one of the two.
 - **Topics, JSON keys, option names and unique ids are a public interface** from the first
   release on. Adding one is not breaking; renaming or removing one needs a major version.
 
